@@ -2371,6 +2371,33 @@ function handleMoveGridItem(payload, ctx) {
   return { kind: kind, itemId: itemId, x: coords.nx, y: coords.ny };
 }
 
+function handleFlipGridItem(payload, ctx) {
+  var gardenId = String((payload && payload.gardenId) || '').trim();
+  var kind = String((payload && payload.kind) || '').trim();
+  var itemId = String((payload && payload.itemId) || '').trim();
+  if (kind !== 'plant' && kind !== 'decor') throw appError('VALIDATION_ERROR', '無效的物件類型');
+  if (!payload || typeof payload.flipped !== 'boolean') {
+    throw appError('VALIDATION_ERROR', '缺少有效的方向參數');
+  }
+
+  var garden = assertGardenAccess(ctx.tables, ctx.user, gardenId);
+  if (garden.status === 'snapshot') throw appError('READ_ONLY_GARDEN', '唯讀快照無法修改');
+
+  var bucket = kind === 'plant' ? garden.items.plants : garden.items.decor;
+  var obj = bucket[itemId];
+  if (!obj) throw appError('NOT_FOUND', '找不到要調整方向的物件');
+  var ownerField = kind === 'plant' ? 'plantedBy' : 'placedBy';
+  if (obj[ownerField] !== ctx.user.uid) {
+    throw appError('FORBIDDEN', kind === 'plant' ? '只能調整自己種植的植物方向' : '只能調整自己擺放的裝飾方向');
+  }
+
+  obj.flipped = payload.flipped;
+  garden.updatedAt = ENV.nowMs();
+  commitMutations({ gardens: [garden] });
+
+  return { kind: kind, itemId: itemId, flipped: Boolean(obj.flipped) };
+}
+
 function handleDecomposeSeed(payload, ctx) {
   var speciesId = String((payload && payload.speciesId) || '').trim();
   var rawCount = payload && payload.count !== undefined ? payload.count : 1;
@@ -2745,6 +2772,7 @@ const ACTION_HANDLERS = {
   buyAndPlaceDecor: { lock: true, auth: true, fn: handleBuyAndPlaceDecor },
   removeDecor: { lock: true, auth: true, fn: handleRemoveDecor },
   moveGridItem: { lock: true, auth: true, fn: handleMoveGridItem },
+  flipGridItem: { lock: true, auth: true, fn: handleFlipGridItem },
   decomposeSeed: { lock: true, auth: true, fn: handleDecomposeSeed },
   expandGarden: { lock: true, auth: true, fn: handleExpandGarden },
   createGroup: { lock: true, auth: true, fn: handleCreateGroup },

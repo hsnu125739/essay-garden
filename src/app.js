@@ -6,13 +6,13 @@ import {
   computeNeighborAdjustedScales,
   calcPlantLevel,
   getDecorAvailability
-} from './engine.js?v=20261129a';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261129a';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261129a';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261129a';
-import { bgManager } from './bg-manager.js?v=20261129a';
+} from './engine.js?v=20261129b';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261129b';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261129b';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261129b';
+import { bgManager } from './bg-manager.js?v=20261129b';
 
-const ASSET_VER = '20261129a';
+const ASSET_VER = '20261129b';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const CARD_STYLES = [
@@ -806,7 +806,7 @@ function getDecorSpriteSpec(itemId) {
   const fallback = catalog?.decor?.[0] || { id: 'dec_bench', name: '暖木小長椅' };
   const dc = (store && store.decorMap && store.decorMap[itemId]) || fallback;
   const fileName = dc.file || `${dc.id}_${dc.name}.png`;
-  return { path: `./assets/decor/${fileName}`, itemId: dc.id };
+  return { path: `./assets/decor/${fileName}`, itemId: dc.id, anchorY: dc.anchorY, offsetX: dc.offsetX };
 }
 
 function getDecorItemsForRegion(region) {
@@ -832,7 +832,8 @@ function renderPlantPreviewHTML(sp, plantState = null) {
     evalState: { stage: 'grown', progress: sp.requiredDays, miss: 0, isPerfect: true, hadWilt: false }
   };
   const spec = getPlantSpriteSpec(sp, state);
-  return `<img src="${spec.path}?v=${ASSET_VER}" alt="${escapeHtml(sp.name)}" class="w-full h-full object-contain drop-shadow-sm"/>`;
+  const flipStyle = state.flipped ? ' style="transform:scaleX(-1)"' : '';
+  return `<img src="${spec.path}?v=${ASSET_VER}" alt="${escapeHtml(sp.name)}" data-detail-preview="1"${flipStyle} class="w-full h-full object-contain drop-shadow-sm"/>`;
 }
 
 // 島嶼幾何唯一事實來源：由 ISLAND_DIMS 與 tileWidth 單一推導單格尺寸與島嶼上下極值
@@ -1062,21 +1063,21 @@ function renderIsometricIsland(evalData, options = {}) {
   const maxAdjacentWidth = tileWidth * maxAdjacentTiles;
   const byCoord = new Map();
   const scaleInputs = [];
-  const registerEntry = (x, y, spec) => {
+  const registerEntry = (x, y, spec, flipped = false) => {
     const key = `${Number(x)},${Number(y)}`;
     if (byCoord.has(key)) return;
     const dims = resolveSpriteDims(spec.path, standardSpriteWidth);
     const { renderW, renderH } = getSpriteRenderDims(spec, dims, config.spriteScale);
-    byCoord.set(key, { spec, dims, width: renderW, height: renderH });
+    byCoord.set(key, { spec, dims, width: renderW, height: renderH, flipped: Boolean(flipped) });
     scaleInputs.push({ key, x: Number(x), y: Number(y), width: renderW });
   };
 
   for (const p of plantsWithState) {
     const sp = store.speciesMap[p.speciesId] || catalog.species[0];
-    registerEntry(p.x, p.y, getPlantSpriteSpec(sp, p));
+    registerEntry(p.x, p.y, getPlantSpriteSpec(sp, p), Boolean(p.flipped));
   }
   for (const d of decorList) {
-    registerEntry(d.x, d.y, getDecorSpriteSpec(d.itemId));
+    registerEntry(d.x, d.y, getDecorSpriteSpec(d.itemId), Boolean(d.flipped));
   }
 
   const effectiveWidths = computeNeighborAdjustedScales(scaleInputs, maxAdjacentWidth);
@@ -1099,9 +1100,12 @@ function renderIsometricIsland(evalData, options = {}) {
     if (entry) {
       const w = effectiveWidths.get(key) || entry.width;
       const h = w * (entry.height / entry.width);
-      const sx = c.x - w / 2;
-      const sy = c.y - h * 0.80;
-      spritesLayer += `<image href="${entry.spec.path}?v=${ASSET_VER}" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" ${isPlacing ? 'opacity="0.38"' : ''} style="pointer-events:none;"/>`;
+      const anchorY = entry.spec.anchorY ?? 0.80;
+      const offsetX = entry.spec.offsetX ?? 0;
+      const sx = c.x - w / 2 + w * offsetX;
+      const sy = c.y - h * anchorY;
+      const flipAttr = entry.flipped ? ` transform="translate(${(2 * c.x).toFixed(1)}, 0) scale(-1, 1)"` : '';
+      spritesLayer += `<image href="${entry.spec.path}?v=${ASSET_VER}" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"${flipAttr} ${isPlacing ? 'opacity="0.38"' : ''} style="pointer-events:none;"/>`;
     }
 
     if (isPlacing && !isOccupied) {
@@ -1940,6 +1944,30 @@ function handleMakeUpClick() {
   });
 }
 
+function bindDetailFlipBtn(btnEl, { gardenId, regionId, kind, item, box }) {
+  if (!btnEl) return;
+  const syncFlippedUI = () => {
+    const bucketKey = kind === 'plant' ? 'plants' : 'decor';
+    const liveObj = store.state.gardens[gardenId]?.regions[regionId]?.[bucketKey]?.[item.id];
+    const isFlipped = Boolean(liveObj ? liveObj.flipped : item.flipped);
+    item.flipped = isFlipped;
+    const previewImg = box.querySelector('[data-detail-preview]');
+    if (previewImg) previewImg.style.transform = isFlipped ? 'scaleX(-1)' : '';
+    renderScreen();
+  };
+  btnEl.onclick = () => {
+    runLockedAction(btnEl, null, async () => {
+      const req = store.flipGridItem(gardenId, regionId, kind, item.id);
+      syncFlippedUI();
+      await req;
+      syncFlippedUI();
+    }, (err) => {
+      syncFlippedUI();
+      showToast(err?.message || '改變方向失敗');
+    });
+  };
+}
+
 // ============================================================================
 // 4. 彈窗（Modal）渲染器
 // ============================================================================
@@ -2333,7 +2361,8 @@ function renderModal() {
               <button id="btn-plant-clear" class="flex-1 py-2.5 rounded-xl bg-rose-700 text-white font-bold">清除枯枝 (${config.clearWitheredCost} 能量)</button>
             ` : ''}
             ${isMine ? `
-              <button id="btn-plant-move" class="flex-1 py-2.5 px-3.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9]">移動位置</button>
+              <button id="btn-plant-move" class="flex-1 py-2.5 px-3.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">移動位置</button>
+              <button id="btn-plant-flip" class="flex-1 py-2.5 px-3.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">改變方向</button>
             ` : ''}
           </div>
         ` : `<div class="text-center text-[#786b5e]">（唯讀快照區域）</div>`}
@@ -2362,6 +2391,7 @@ function renderModal() {
         startPlacingMode({ type: 'move', kind: 'plant', id: plant.id, label: `正在移動「${sp.name}」：請點選目標空位光圈` });
       };
     }
+    bindDetailFlipBtn(document.getElementById('btn-plant-flip'), { gardenId, regionId, kind: 'plant', item: plant, box });
     return;
   }
 
@@ -2378,13 +2408,14 @@ function renderModal() {
           <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
         </div>
         <div class="w-28 h-28 mx-auto flex items-center justify-center bg-[#f6f0e4] rounded-2xl border border-[#e5dec9] p-2">
-          <img src="${spec.path}?v=${ASSET_VER}" class="w-full h-full object-contain"/>
+          <img src="${spec.path}?v=${ASSET_VER}" data-detail-preview="1"${decor.flipped ? ' style="transform:scaleX(-1)"' : ''} class="w-full h-full object-contain"/>
         </div>
         <div class="text-[#5c5046] text-center">${formatDecorTierLabel(item)}</div>
         ${regionStatus !== 'snapshot' && isMine ? `
-          <div class="flex gap-2 pt-1">
-            <button id="btn-decor-move" class="flex-1 py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9]">移動位置</button>
-            <button id="btn-decor-remove" class="flex-1 py-2.5 rounded-xl bg-rose-100 text-rose-800 font-semibold">拆除（不退能量）</button>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="btn-decor-move" class="flex-1 py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">移動位置</button>
+            <button id="btn-decor-flip" class="flex-1 py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">改變方向</button>
+            <button id="btn-decor-remove" class="w-full py-2.5 rounded-xl bg-rose-100 text-rose-800 font-semibold">拆除（不退能量）</button>
           </div>
         ` : `<div class="text-[#786b5e] text-center">僅擺放者本人可移動或拆除</div>`}
       </div>`;
@@ -2394,6 +2425,7 @@ function renderModal() {
         startPlacingMode({ type: 'move', kind: 'decor', id: decor.id, label: `正在移動「${item.name}」：請點選空位光圈` });
       };
     }
+    bindDetailFlipBtn(document.getElementById('btn-decor-flip'), { gardenId, regionId, kind: 'decor', item: decor, box });
     const rm = document.getElementById('btn-decor-remove');
     if (rm) {
       rm.onclick = () => {

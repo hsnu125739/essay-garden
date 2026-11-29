@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261129a"
+ASSET_VER = "20261129b"
 
 
 def load_text(name):
@@ -416,8 +416,18 @@ try:
           try { store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 4, 2); } catch (_e) { lockedSizeErr = true; }
           assertEq(lockedSizeErr, true, 'reject 6x6 decor dec_arch on 5x5 island');
           store3.expandActiveRegion(); // expand to 6x6 (-100 => 300)
-          store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 5, 0); // 6x6 80 => 220
+          const placedArch = store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 5, 0); // 6x6 80 => 220
           assertEq(u3.energy, 220, '6x6 unlocked dec_arch costs 80');
+          assertEq(store3.flipGridItem(u3.activeGardenId, r3.id, 'decor', placedArch.id), true, 'flipGridItem decor -> true');
+          assertEq(store3.flipGridItem(u3.activeGardenId, r3.id, 'decor', placedArch.id), false, 'flipGridItem decor -> false');
+          assertEq(store3.flipGridItem(u3.activeGardenId, r3.id, 'plant', planted3.id), true, 'flipGridItem plant -> true');
+          const snapGid = u3.activeGardenId;
+          const prevSnapStatus = r3.status;
+          r3.status = 'snapshot';
+          let snapFlipErr = false;
+          try { store3.flipGridItem(snapGid, r3.id, 'decor', placedArch.id); } catch (_e) { snapFlipErr = true; }
+          assertEq(snapFlipErr, true, 'flipGridItem rejects snapshot region');
+          r3.status = prevSnapStatus;
 
           // (8) bg-manager.js & store.js 深模組與 VirtualAdapter 接縫測試
           const { BgManager, VirtualAdapter, sampleBoxMullerNormal, nextPrng } = await import(`/src/bg-manager.js?v=${ver}`);
@@ -755,7 +765,9 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
             [d4]: { essays: 1, words: 40, lastEssayAt: Date.now() - 4 * 86400000, madeUp: false },
             [d1]: { essays: 1, words: 40, lastEssayAt: Date.now() - 86400000, madeUp: false }
           };
-          reg.decor = {};
+          reg.decor = {
+            d_e2e_bench: { id: 'd_e2e_bench', itemId: 'dec_bench', x: 4, y: 0, placedBy: u.uid }
+          };
           reg.plants = {
             p_c1_grown_np: {
               id: 'p_c1_grown_np', speciesId: 'fb_c1', x: 0, y: 0, plantedBy: u.uid,
@@ -821,12 +833,45 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
 
         print("[3/4] E2E_SPRITE_LEVEL_AND_NON_PERFECT_LV5_PASSED")
 
-        # 驗證單一事件委派點擊格子打開詳情卡 & Escape 關閉彈窗（島嶼有 CSS 飄浮動畫，取當前中心點做真實鼠標命中測試）
+        # 驗證單一事件委派點擊格子打開詳情卡、改變方向翻轉與 Escape 關閉彈窗（島嶼有 CSS 飄浮動畫，取當前中心點做真實鼠標命中測試）
         cell_box = e2e_page.locator('#full-island-svg [data-cell-x="0"][data-cell-y="0"]').bounding_box()
         assert cell_box, "Expected grid cell (0,0) bounding box"
         e2e_page.mouse.click(cell_box["x"] + cell_box["width"] / 2, cell_box["y"] + cell_box["height"] / 2)
         assert e2e_page.locator("#modal-overlay").is_visible()
         assert "紫薰衣草" in e2e_page.locator("#modal-box").inner_text()
+
+        e2e_page.click("#btn-plant-flip")
+        assert "scaleX(-1)" in (e2e_page.locator("#modal-box [data-detail-preview]").get_attribute("style") or "")
+        fb_tf_1 = e2e_page.evaluate("""() => {
+          const el = [...document.querySelectorAll('#full-island-svg image')].find(x => (x.getAttribute('href') || '').includes('fb_c1'));
+          return el ? (el.getAttribute('transform') || '') : '';
+        }""")
+        assert "scale(-1, 1)" in fb_tf_1, f"Expected flipped SVG transform on fb_c1, got {fb_tf_1!r}"
+        e2e_page.click("#btn-plant-flip")
+        assert "scaleX(-1)" not in (e2e_page.locator("#modal-box [data-detail-preview]").get_attribute("style") or "")
+        fb_tf_2 = e2e_page.evaluate("""() => {
+          const el = [...document.querySelectorAll('#full-island-svg image')].find(x => (x.getAttribute('href') || '').includes('fb_c1'));
+          return el ? (el.getAttribute('transform') || '') : '';
+        }""")
+        assert fb_tf_2 == "", f"Expected unflipped fb_c1 transform, got {fb_tf_2!r}"
+
+        e2e_page.keyboard.press("Escape")
+        assert not e2e_page.locator("#modal-overlay").is_visible()
+
+        decor_box = e2e_page.locator('#full-island-svg [data-cell-x="4"][data-cell-y="0"]').bounding_box()
+        assert decor_box, "Expected grid cell (4,0) bounding box"
+        e2e_page.mouse.click(decor_box["x"] + decor_box["width"] / 2, decor_box["y"] + decor_box["height"] / 2)
+        assert e2e_page.locator("#modal-overlay").is_visible()
+        assert "暖木小長椅" in e2e_page.locator("#modal-box").inner_text()
+        e2e_page.click("#btn-decor-flip")
+        assert "scaleX(-1)" in (e2e_page.locator("#modal-box [data-detail-preview]").get_attribute("style") or "")
+        bench_tf_1 = e2e_page.evaluate("""() => {
+          const el = [...document.querySelectorAll('#full-island-svg image')].find(x => (x.getAttribute('href') || '').includes('dec_bench'));
+          return el ? (el.getAttribute('transform') || '') : '';
+        }""")
+        assert "scale(-1, 1)" in bench_tf_1, f"Expected flipped SVG transform on dec_bench, got {bench_tf_1!r}"
+        e2e_page.click("#btn-decor-flip")
+        assert "scaleX(-1)" not in (e2e_page.locator("#modal-box [data-detail-preview]").get_attribute("style") or "")
         e2e_page.keyboard.press("Escape")
         assert not e2e_page.locator("#modal-overlay").is_visible()
 

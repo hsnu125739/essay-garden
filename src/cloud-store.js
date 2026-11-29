@@ -12,7 +12,7 @@ import {
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions
-} from './engine.js?v=20261129a';
+} from './engine.js?v=20261129b';
 import {
   createMemoryStorage,
   DEMO_ESSAY_ID,
@@ -22,8 +22,8 @@ import {
   applyDemoEssayReaction,
   readPreferredCardStyle,
   writePreferredCardStyle
-} from './store.js?v=20261129a';
-import { CloudClient } from './cloud-client.js?v=20261129a';
+} from './store.js?v=20261129b';
+import { CloudClient } from './cloud-client.js?v=20261129b';
 
 export { CARD_STYLE_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
@@ -1088,6 +1088,40 @@ export class CloudGardenStore {
       bucket[itemId].y = Number(res.y);
     }
     this.notify();
+  }
+
+  // 水平翻轉植物或裝飾（0ms 樂觀更新，失敗自動回滾）
+  async flipGridItem(gardenId, regionId, kind, itemId) {
+    const { region } = this._resolveRegionTarget(gardenId, regionId);
+    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法修改');
+    const bucket = kind === 'plant' ? region.plants : region.decor;
+    const obj = bucket?.[itemId];
+    const ownerField = kind === 'plant' ? 'plantedBy' : 'placedBy';
+    if (!obj) throw new Error(kind === 'plant' ? '找不到該株植物' : '找不到該裝飾');
+    if (obj[ownerField] !== this.state.currentUserId) {
+      throw new Error(kind === 'plant' ? '只能調整自己種植的植物方向' : '只能調整自己擺放的裝飾方向');
+    }
+
+    const prevFlipped = Boolean(obj.flipped);
+    const nextFlipped = !prevFlipped;
+    obj.flipped = nextFlipped;
+    this.notify();
+
+    try {
+      const res = await this.client.request('flipGridItem', {
+        gardenId: region.id,
+        kind,
+        itemId,
+        flipped: nextFlipped
+      });
+      obj.flipped = Boolean(res.flipped);
+      this.notify();
+      return obj.flipped;
+    } catch (err) {
+      obj.flipped = prevFlipped;
+      this.notify();
+      throw err;
+    }
   }
 
   async decomposeSeed(speciesId, count = 1) {

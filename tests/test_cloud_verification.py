@@ -762,6 +762,10 @@ mock.sheets.users.rows.find((r) => r[0] === 'u_test_alpha')[7] = 150;
 const dec = ok('buyAndPlaceDecor', tokA, { gardenId: activePersonalId, itemId: 'dec_bench', x: 1, y: 0 });
 ok('moveGridItem', tokA, { gardenId: activePersonalId, kind: 'decor', itemId: dec.decor.id, newX: 1, newY: 1 });
 ok('moveGridItem', tokA, { gardenId: activePersonalId, kind: 'plant', itemId: planted.plant.id, newX: 0, newY: 1 });
+eq(ok('flipGridItem', tokA, { gardenId: activePersonalId, kind: 'decor', itemId: dec.decor.id, flipped: true }).flipped, true, 'flip decor true');
+eq(ok('flipGridItem', tokA, { gardenId: activePersonalId, kind: 'decor', itemId: dec.decor.id, flipped: false }).flipped, false, 'flip decor false');
+eq(ok('flipGridItem', tokA, { gardenId: activePersonalId, kind: 'plant', itemId: planted.plant.id, flipped: true }).flipped, true, 'flip plant true');
+fail('flipGridItem', tokA, { gardenId: activePersonalId, kind: 'plant', itemId: planted.plant.id, flipped: 'yes' }, 'VALIDATION_ERROR');
 fail('clearDeadPlant', tokA, { gardenId: activePersonalId, plantId: planted.plant.id }, 'VALIDATION_ERROR');
 ok('removeDecor', tokA, { gardenId: activePersonalId, decorId: dec.decor.id });
 
@@ -1280,6 +1284,31 @@ assert.ok(activeG.regions[activeRid].decor[d1.id], 'decor added to region');
 
 await storeA.moveGridItem(activeG.id, activeRid, 'decor', d1.id, 2, 2);
 eq(activeG.regions[activeRid].decor[d1.id].x, 2, 'decor moved x=2');
+
+// flipGridItem 樂觀更新（0ms 立即生效）、伺服器確認與失敗回滾
+let resolveDelayedFlip;
+backend.setInterceptNext((reqBody) => new Promise((resolve) => {
+  resolveDelayedFlip = () => {
+    const out = gas.doPost({ postData: { contents: JSON.stringify(reqBody) } });
+    resolve({ ok: true, status: 200, text: async () => out.getContent() });
+  };
+}));
+const flipPromise = storeA.flipGridItem(activeG.id, activeRid, 'decor', d1.id);
+eq(activeG.regions[activeRid].decor[d1.id].flipped, true, 'optimistic flipGridItem applied synchronously');
+resolveDelayedFlip();
+eq(await flipPromise, true, 'server confirmed flipGridItem');
+
+backend.setInterceptNext(async () => ({
+  ok: true,
+  status: 200,
+  text: async () => JSON.stringify({ ok: false, serverTimeMs: Date.now(), code: 'FORBIDDEN', message: '模擬拒絕翻轉' })
+}));
+await assert.rejects(
+  () => storeA.flipGridItem(activeG.id, activeRid, 'decor', d1.id),
+  (err) => err.code === 'FORBIDDEN'
+);
+eq(activeG.regions[activeRid].decor[d1.id].flipped, true, 'optimistic flipGridItem rolled back on failure');
+
 await storeA.removeDecor(activeG.id, activeRid, d1.id);
 assert.equal(activeG.regions[activeRid].decor[d1.id], undefined, 'decor removed');
 

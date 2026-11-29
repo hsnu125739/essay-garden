@@ -18,7 +18,7 @@ import {
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions
-} from './engine.js?v=20261129a';
+} from './engine.js?v=20261129b';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
 export const CARD_STYLE_STORAGE_KEY = 'essay_garden_card_style_v1';
@@ -947,6 +947,22 @@ export class GardenStore {
       d.y = ny;
     }
     this.notify();
+  }
+
+  // 水平翻轉植物或裝飾（僅種植／擺放者本人可調整方向）
+  flipGridItem(gardenId, regionId, kind, itemId) {
+    const uid = this.state.currentUserId;
+    const region = this.state.gardens[gardenId]?.regions[regionId];
+    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法修改');
+    const bucket = kind === 'plant' ? region.plants : region.decor;
+    const obj = bucket?.[itemId];
+    const ownerField = kind === 'plant' ? 'plantedBy' : 'placedBy';
+    if (!obj || obj[ownerField] !== uid) {
+      throw new Error(kind === 'plant' ? '只能調整自己種植的植物方向' : '只能調整自己擺放的裝飾方向');
+    }
+    obj.flipped = !obj.flipped;
+    this.notify();
+    return obj.flipped;
   }
 
   // 手動分解種子換取能量
