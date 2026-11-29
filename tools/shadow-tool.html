@@ -1,0 +1,1990 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>圖片橢圓陰影編輯工具</title>
+  <style>
+    :root {
+      --bg-app: #14171c;
+      --bg-panel: #1d222a;
+      --bg-card: #252b35;
+      --bg-card-hover: #2d3542;
+      --border: #333c4a;
+      --text: #eef2f7;
+      --text-muted: #98a4b7;
+      --accent: #4c9aff;
+      --accent-hover: #6ab0ff;
+      --danger: #e5534b;
+      --danger-hover: #f26d66;
+      --success: #3fb950;
+      --success-hover: #52c962;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: var(--bg-app);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .app-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* 左側控制欄 */
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 14px;
+      gap: 14px;
+    }
+
+    .app-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .app-title h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .badge {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11px;
+    }
+
+    .section {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font: inherit;
+      color: var(--text);
+      background: #2f3744;
+      border: 1px solid #414b5c;
+      border-radius: 7px;
+      padding: 6px 10px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) {
+      background: #3a4454;
+      border-color: #546177;
+    }
+
+    button:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #0b1220;
+      font-weight: 600;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.danger {
+      background: rgba(229, 83, 75, 0.15);
+      border-color: rgba(229, 83, 75, 0.45);
+      color: #ff9c96;
+    }
+
+    button.danger:hover:not(:disabled) {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+
+    button.success {
+      background: var(--success);
+      border-color: var(--success);
+      color: #09180d;
+      font-weight: 700;
+    }
+
+    button.success:hover:not(:disabled) {
+      background: var(--success-hover);
+      border-color: var(--success-hover);
+    }
+
+    button.sm {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    /* 陰影列表 */
+    .shadow-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .shadow-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      background: #1c2028;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .shadow-item:hover {
+      background: #232833;
+    }
+
+    .shadow-item.active {
+      border-color: var(--accent);
+      background: rgba(76, 154, 255, 0.14);
+    }
+
+    .shadow-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      flex-shrink: 0;
+    }
+
+    .shadow-label {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+
+    .shadow-item-del {
+      padding: 2px 6px;
+      font-size: 11px;
+      line-height: 1.2;
+      border-radius: 5px;
+    }
+
+    .muted-hint {
+      color: var(--text-muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 8px 4px;
+    }
+
+    /* 參數控制 */
+    .param-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .param-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 62px;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .param-row label {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      background: #171b22;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    input[type="number"]:disabled,
+    input[type="range"]:disabled,
+    input[type="color"]:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .shape-row {
+      display: grid;
+      grid-template-columns: 76px 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .shape-row label {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .color-row {
+      display: grid;
+      grid-template-columns: 76px 46px 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .color-row label {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    input[type="color"] {
+      width: 46px;
+      height: 28px;
+      padding: 2px;
+      background: #171b22;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .hex-code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--text);
+      background: #171b22;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .tip-box {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      background: rgba(76, 154, 255, 0.08);
+      border: 1px solid rgba(76, 154, 255, 0.22);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+
+    /* 右側預覽欄 */
+    .main-pane {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      min-width: 0;
+      background: #101318;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      z-index: 5;
+    }
+
+    .nav-group, .view-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .img-indicator {
+      font-weight: 600;
+      color: var(--text);
+      padding: 0 4px;
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    select {
+      background: #171b22;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font: inherit;
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      color: var(--text-muted);
+      user-select: none;
+    }
+
+    .bg-swatches {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 4px;
+      background: #171b22;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+
+    .bg-swatch-btn {
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 4px;
+      border: 1px solid #4d5768;
+    }
+
+    .bg-swatch-btn.active {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .bg-swatch-checker {
+      background-image:
+        linear-gradient(45deg, #b8bec8 25%, transparent 25%),
+        linear-gradient(-45deg, #b8bec8 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #b8bec8 75%),
+        linear-gradient(-45deg, transparent 75%, #b8bec8 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+      background-color: #e4e7ec;
+    }
+
+    /* 縮圖列 */
+    .thumb-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 16px;
+      background: #171b22;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      min-height: 46px;
+    }
+
+    .thumb-strip:empty {
+      display: none;
+    }
+
+    .thumb-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px 3px 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 12px;
+      max-width: 170px;
+      flex-shrink: 0;
+    }
+
+    .thumb-chip.active {
+      border-color: var(--accent);
+      background: rgba(76, 154, 255, 0.16);
+    }
+
+    .thumb-chip img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .thumb-chip span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 中央舞台區 */
+    .stage-area {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 56px;
+      background-color: #16191f;
+    }
+
+    .stage-area.bg-checker {
+      background-color: #dcdedf;
+      background-image:
+        linear-gradient(45deg, #c2c6cc 25%, transparent 25%),
+        linear-gradient(-45deg, #c2c6cc 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #c2c6cc 75%),
+        linear-gradient(-45deg, transparent 75%, #c2c6cc 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+
+    .stage-area.bg-grass { background: #8ab867; }
+    .stage-area.bg-light { background: #f3f5f8; }
+    .stage-area.bg-dark { background: #1e222a; }
+
+    .empty-state {
+      text-align: center;
+      max-width: 400px;
+      padding: 36px 28px;
+      background: rgba(29, 34, 42, 0.94);
+      border: 2px dashed #475366;
+      border-radius: 16px;
+      color: var(--text);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .empty-state h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+
+    .empty-state p {
+      margin: 0 0 16px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    #preview-canvas {
+      position: absolute;
+      display: block;
+    }
+
+    #gizmo-canvas {
+      position: absolute;
+      touch-action: none;
+    }
+
+    /* 拖放提示遮罩 */
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(16, 22, 32, 0.78);
+      border: 3px dashed var(--accent);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      font-size: 22px;
+      font-weight: 700;
+      color: #fff;
+      pointer-events: none;
+    }
+
+    .drop-overlay.visible {
+      display: flex;
+    }
+
+    /* 右下角浮動匯出列 */
+    .export-dock {
+      position: absolute;
+      right: 24px;
+      bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      background: rgba(20, 23, 28, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 10;
+    }
+
+    .export-dock button {
+      padding: 9px 14px;
+      font-size: 13.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- 左側控制欄 -->
+    <aside class="sidebar">
+      <div class="app-title">
+        <h1>橢圓陰影編輯器</h1>
+        <span class="badge" id="count-badge">0 張圖片</span>
+      </div>
+
+      <section class="section">
+        <div class="section-header">
+          <span class="section-title">1. 圖片匯入</span>
+        </div>
+        <input type="file" id="file-input" accept="image/*" multiple hidden>
+        <div class="btn-row">
+          <button type="button" class="primary" id="import-btn" style="flex:1;">📂 匯入圖片（可多選）</button>
+          <button type="button" class="danger sm" id="clear-all-btn" disabled>清空</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-header">
+          <span class="section-title">2. 目前圖片陰影</span>
+          <div class="btn-row">
+            <button type="button" class="sm primary" id="add-shadow-btn" disabled>+ 新增陰影</button>
+            <button type="button" class="sm" id="dup-shadow-btn" disabled>複製</button>
+          </div>
+        </div>
+        <div class="shadow-list" id="shadow-list">
+          <div class="muted-hint">請先匯入圖片</div>
+        </div>
+        <button type="button" class="danger" id="delete-shadow-btn" disabled>🗑 刪除選取陰影 (Del)</button>
+      </section>
+
+      <section class="section">
+        <div class="section-header">
+          <span class="section-title">3. 陰影參數調整</span>
+        </div>
+        <div class="param-grid">
+          <div class="shape-row">
+            <label for="input-shape">形狀</label>
+            <select id="input-shape" disabled>
+              <option value="ellipse">橢圓</option>
+              <option value="rect">長方形</option>
+            </select>
+          </div>
+          <div class="param-row">
+            <label for="range-x">位置 X</label>
+            <input type="range" id="range-x" step="1" disabled>
+            <input type="number" id="num-x" step="1" disabled>
+          </div>
+          <div class="param-row">
+            <label for="range-y">位置 Y</label>
+            <input type="range" id="range-y" step="1" disabled>
+            <input type="number" id="num-y" step="1" disabled>
+          </div>
+          <div class="param-row">
+            <label for="range-w">寬度 W</label>
+            <input type="range" id="range-w" min="4" step="1" disabled>
+            <input type="number" id="num-w" min="4" step="1" disabled>
+          </div>
+          <div class="param-row">
+            <label for="range-h">高度 H</label>
+            <input type="range" id="range-h" min="4" step="1" disabled>
+            <input type="number" id="num-h" min="4" step="1" disabled>
+          </div>
+          <div class="param-row">
+            <label for="range-angle">旋轉 °</label>
+            <input type="range" id="range-angle" min="-180" max="180" step="1" disabled>
+            <input type="number" id="num-angle" min="-180" max="180" step="1" disabled>
+          </div>
+          <div class="param-row" title="僅適用於長方形陰影（推成平行四邊形）">
+            <label for="range-skew">歪斜 °</label>
+            <input type="range" id="range-skew" min="-75" max="75" step="1" disabled>
+            <input type="number" id="num-skew" min="-75" max="75" step="1" disabled>
+          </div>
+          <div class="color-row">
+            <label for="input-color">顏色</label>
+            <input type="color" id="input-color" value="#444846" disabled>
+            <span class="hex-code" id="hex-label">#444846</span>
+          </div>
+          <div class="param-row">
+            <label for="range-opacity">透明度 %</label>
+            <input type="range" id="range-opacity" min="0" max="100" step="1" disabled>
+            <input type="number" id="num-opacity" min="0" max="100" step="1" disabled>
+          </div>
+          <div class="param-row">
+            <label for="range-blur">模糊 px</label>
+            <input type="range" id="range-blur" min="0" max="20" step="0.5" disabled>
+            <input type="number" id="num-blur" min="0" step="0.5" disabled>
+          </div>
+        </div>
+      </section>
+
+      <div class="tip-box">
+        💡 右側可直接點擊選取陰影、拖曳移動位置、拉動 8 個控制點調整大小（按住 <b>Alt</b> 對稱縮放）、拖曳上方圓形控制點旋轉（按住 <b>Shift</b> 以 15° 吸附），按 <b>Delete</b> 刪除選取陰影。
+      </div>
+    </aside>
+
+    <!-- 右側即時預覽欄 -->
+    <main class="main-pane">
+      <header class="toolbar">
+        <div class="nav-group">
+          <button type="button" id="prev-img-btn" disabled>◀ 上一張</button>
+          <span class="img-indicator" id="img-indicator">尚未載入圖片</span>
+          <button type="button" id="next-img-btn" disabled>下一張 ▶</button>
+          <button type="button" class="sm danger" id="remove-img-btn" disabled>移除此圖</button>
+        </div>
+        <div class="view-group">
+          <button type="button" class="sm danger" id="right-delete-shadow-btn" disabled>🗑 刪除選取陰影</button>
+          <div class="bg-swatches" title="預覽底色（不影響匯出透明背景）">
+            <button type="button" class="bg-swatch-btn bg-swatch-checker active" data-bg="bg-checker" aria-label="棋盤格底色"></button>
+            <button type="button" class="bg-swatch-btn" data-bg="bg-grass" style="background:#8ab867;" aria-label="草地綠底色"></button>
+            <button type="button" class="bg-swatch-btn" data-bg="bg-light" style="background:#f3f5f8;" aria-label="淺白底色"></button>
+            <button type="button" class="bg-swatch-btn" data-bg="bg-dark" style="background:#1e222a;" aria-label="深灰底色"></button>
+          </div>
+          <label class="check-label">
+            <input type="checkbox" id="toggle-gizmo" checked>
+            顯示控制框
+          </label>
+          <select id="zoom-select" aria-label="預覽縮放比例">
+            <option value="auto">自動適應</option>
+            <option value="0.5">50%</option>
+            <option value="0.75">75%</option>
+            <option value="1">100%</option>
+            <option value="1.5">150%</option>
+            <option value="2">200%</option>
+          </select>
+        </div>
+      </header>
+
+      <div class="thumb-strip" id="thumb-strip"></div>
+
+      <section class="stage-area bg-checker" id="stage-area">
+        <div class="empty-state" id="empty-state">
+          <h2>拖放圖片到這裡，或點擊左側匯入</h2>
+          <p>支援一次匯入多張 PNG / WebP / JPG 圖片，所有陰影會自動墊在圖片下方並維持透明背景輸出。</p>
+          <button type="button" class="primary" id="empty-import-btn">📂 選擇多張圖片</button>
+        </div>
+
+        <div class="canvas-wrap" id="canvas-wrap" hidden>
+          <canvas id="preview-canvas"></canvas>
+          <canvas id="gizmo-canvas"></canvas>
+        </div>
+      </section>
+
+      <div class="export-dock">
+        <button type="button" id="export-zip-btn" hidden>📦 打包 ZIP 下載</button>
+        <button type="button" class="success" id="export-all-btn" disabled>⬇ 一鍵匯出全部 PNG (0)</button>
+      </div>
+    </main>
+  </div>
+
+  <div class="drop-overlay" id="drop-overlay">放開滑鼠以匯入圖片</div>
+
+  <script>
+    (() => {
+      const PAD = 64; // 控制框畫布外擴 CSS 像素，確保邊緣控制點不被裁切
+      const HANDLE_HIT_PX = 11;
+      const ROTATE_STEM_PX = 24;
+      const DEFAULT_SHADOW = {
+        shape: 'ellipse',
+        color: '#444846',
+        opacity: 68 / 255, // 約 27%，對應 RGBA(68, 72, 70, 68)
+        blur: 1.5,         // 對應 PIL GaussianBlur(radius=1.5)
+        angle: 0,
+        skew: 0
+      };
+
+      const state = {
+        items: [],
+        currentIndex: -1,
+        nextId: 1,
+        showGizmo: true,
+        zoom: 'auto',
+        scale: 1,
+        drag: null
+      };
+
+      const el = {
+        fileInput: document.getElementById('file-input'),
+        importBtn: document.getElementById('import-btn'),
+        emptyImportBtn: document.getElementById('empty-import-btn'),
+        clearAllBtn: document.getElementById('clear-all-btn'),
+        countBadge: document.getElementById('count-badge'),
+        addShadowBtn: document.getElementById('add-shadow-btn'),
+        dupShadowBtn: document.getElementById('dup-shadow-btn'),
+        shadowList: document.getElementById('shadow-list'),
+        deleteShadowBtn: document.getElementById('delete-shadow-btn'),
+        rightDeleteShadowBtn: document.getElementById('right-delete-shadow-btn'),
+        inputShape: document.getElementById('input-shape'),
+        rangeX: document.getElementById('range-x'),
+        numX: document.getElementById('num-x'),
+        rangeY: document.getElementById('range-y'),
+        numY: document.getElementById('num-y'),
+        rangeW: document.getElementById('range-w'),
+        numW: document.getElementById('num-w'),
+        rangeH: document.getElementById('range-h'),
+        numH: document.getElementById('num-h'),
+        rangeAngle: document.getElementById('range-angle'),
+        numAngle: document.getElementById('num-angle'),
+        rangeSkew: document.getElementById('range-skew'),
+        numSkew: document.getElementById('num-skew'),
+        inputColor: document.getElementById('input-color'),
+        hexLabel: document.getElementById('hex-label'),
+        rangeOpacity: document.getElementById('range-opacity'),
+        numOpacity: document.getElementById('num-opacity'),
+        rangeBlur: document.getElementById('range-blur'),
+        numBlur: document.getElementById('num-blur'),
+        prevImgBtn: document.getElementById('prev-img-btn'),
+        nextImgBtn: document.getElementById('next-img-btn'),
+        removeImgBtn: document.getElementById('remove-img-btn'),
+        imgIndicator: document.getElementById('img-indicator'),
+        thumbStrip: document.getElementById('thumb-strip'),
+        toggleGizmo: document.getElementById('toggle-gizmo'),
+        zoomSelect: document.getElementById('zoom-select'),
+        stageArea: document.getElementById('stage-area'),
+        emptyState: document.getElementById('empty-state'),
+        canvasWrap: document.getElementById('canvas-wrap'),
+        previewCanvas: document.getElementById('preview-canvas'),
+        gizmoCanvas: document.getElementById('gizmo-canvas'),
+        exportAllBtn: document.getElementById('export-all-btn'),
+        exportZipBtn: document.getElementById('export-zip-btn'),
+        dropOverlay: document.getElementById('drop-overlay')
+      };
+
+      const pctx = el.previewCanvas.getContext('2d');
+      const gctx = el.gizmoCanvas.getContext('2d');
+
+      const currentItem = () =>
+        state.currentIndex >= 0 && state.currentIndex < state.items.length
+          ? state.items[state.currentIndex]
+          : null;
+
+      const currentShadow = (item = currentItem()) =>
+        item ? item.shadows.find(s => s.id === item.selectedShadowId) || null : null;
+
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        return {
+          r: parseInt(clean.slice(0, 2), 16),
+          g: parseInt(clean.slice(2, 4), 16),
+          b: parseInt(clean.slice(4, 6), 16)
+        };
+      }
+
+      function normalizeAngle(deg) {
+        const a = ((deg + 180) % 360 + 360) % 360 - 180;
+        return a === -180 && deg > 0 ? 180 : a;
+      }
+
+      function rotatePoint(dx, dy, deg) {
+        const rad = (deg || 0) * Math.PI / 180;
+        const c = Math.cos(rad);
+        const sn = Math.sin(rad);
+        return { x: dx * c - dy * sn, y: dx * sn + dy * c };
+      }
+
+      const toLocal = (s, imgX, imgY) => rotatePoint(imgX - s.x, imgY - s.y, -(s.angle || 0));
+      const getSkewTan = s => (s.shape === 'rect' ? Math.tan(((s.skew || 0) * Math.PI) / 180) : 0);
+      const getSkewOffset = s => (s.h / 2) * getSkewTan(s);
+
+      function traceParallelogram(ctx, hw, hh, sk) {
+        ctx.beginPath();
+        ctx.moveTo(-hw + sk, -hh);
+        ctx.lineTo(hw + sk, -hh);
+        ctx.lineTo(hw - sk, hh);
+        ctx.lineTo(-hw - sk, hh);
+        ctx.closePath();
+      }
+
+      // 計算原圖 [0..w, 0..h] 與所有陰影外接矩形（含旋轉、歪斜與模糊外擴）的聯集邊界（原圖左上角固定為 (0, 0)）
+      function getCompositeBounds(item, includeZeroOpacity = false) {
+        let minX = 0, minY = 0, maxX = item.width, maxY = item.height;
+        for (const s of item.shadows) {
+          if ((!includeZeroOpacity && s.opacity <= 0) || s.w < 1 || s.h < 1) continue;
+          const a = s.w / 2;
+          const b = s.h / 2;
+          const rad = (s.angle || 0) * Math.PI / 180;
+          const c = Math.cos(rad);
+          const sn = Math.sin(rad);
+          let halfW, halfH;
+          if (s.shape === 'rect') {
+            const sk = b * getSkewTan(s);
+            const p1 = rotatePoint(a + sk, -b, s.angle);
+            const p2 = rotatePoint(a - sk, b, s.angle);
+            halfW = Math.max(Math.abs(p1.x), Math.abs(p2.x));
+            halfH = Math.max(Math.abs(p1.y), Math.abs(p2.y));
+          } else {
+            halfW = includeZeroOpacity ? Math.abs(a * c) + Math.abs(b * sn) : Math.hypot(a * c, b * sn);
+            halfH = includeZeroOpacity ? Math.abs(a * sn) + Math.abs(b * c) : Math.hypot(a * sn, b * c);
+          }
+          const blurPad = Math.ceil((s.blur || 0) * 3);
+          minX = Math.min(minX, Math.floor(s.x - halfW) - blurPad);
+          minY = Math.min(minY, Math.floor(s.y - halfH) - blurPad);
+          maxX = Math.max(maxX, Math.ceil(s.x + halfW) + blurPad);
+          maxY = Math.max(maxY, Math.ceil(s.y + halfH) + blurPad);
+        }
+        return { minX, minY, maxX, maxY, width: maxX - minX, height: maxY - minY };
+      }
+
+      // 預覽與匯出共用的合成函式：先以等向高斯模糊畫所有陰影，再畫原圖於上層
+      function renderComposite(ctx, item, bounds = getCompositeBounds(item, false)) {
+        ctx.clearRect(0, 0, bounds.width, bounds.height);
+        ctx.save();
+        ctx.translate(-bounds.minX, -bounds.minY);
+        for (const s of item.shadows) {
+          if (s.opacity <= 0 || s.w < 1 || s.h < 1) continue;
+          const { r, g, b } = hexToRgb(s.color);
+          ctx.save();
+          ctx.filter = s.blur > 0 ? `blur(${s.blur}px)` : 'none';
+          ctx.fillStyle = `rgba(${r},${g},${b},${s.opacity})`;
+          if (s.shape === 'rect') {
+            ctx.translate(s.x, s.y);
+            ctx.rotate((s.angle || 0) * Math.PI / 180);
+            traceParallelogram(ctx, s.w / 2, s.h / 2, getSkewOffset(s));
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.ellipse(s.x, s.y, s.w / 2, s.h / 2, (s.angle || 0) * Math.PI / 180, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        ctx.drawImage(item.img, 0, 0, item.width, item.height);
+        ctx.restore();
+      }
+
+      function detectInitialShadow(img) {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        const off = document.createElement('canvas');
+        off.width = w;
+        off.height = h;
+        const ctx = off.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const data = ctx.getImageData(0, 0, w, h).data;
+
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+          const rowOffset = y * w * 4;
+          for (let x = 0; x < w; x++) {
+            if (data[rowOffset + x * 4 + 3] > 16) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        if (maxX >= minX && maxY >= minY) {
+          const bodyW = maxX - minX + 1;
+          const bodyH = maxY - minY + 1;
+          // 量測底部 16% 區段（alpha > 30）之腳底跨度，對齊 compose_with_unified_shadow 公式
+          const footStartY = minY + Math.floor(bodyH * 0.84);
+          let footMinX = w, footMaxX = -1;
+          for (let y = footStartY; y <= maxY; y++) {
+            const rowOffset = y * w * 4;
+            for (let x = minX; x <= maxX; x++) {
+              if (data[rowOffset + x * 4 + 3] > 30) {
+                if (x < footMinX) footMinX = x;
+                if (x > footMaxX) footMaxX = x;
+              }
+            }
+          }
+          const footSpan = footMaxX >= footMinX ? (footMaxX - footMinX) : Math.round(bodyW * 0.5);
+          const shW = Math.round(Math.min(bodyW + 18, Math.max(Math.min(bodyW, 60), Math.max(bodyW * 0.68, footSpan * 1.45))));
+          const shH = Math.max(14, Math.round(shW * 0.24));
+          const footSink = Math.round(shH * 0.52);
+          return {
+            id: state.nextId++,
+            x: Math.round((minX + maxX) / 2),
+            y: Math.round(maxY + footSink - shH / 2),
+            w: shW,
+            h: shH,
+            shape: DEFAULT_SHADOW.shape,
+            color: DEFAULT_SHADOW.color,
+            opacity: DEFAULT_SHADOW.opacity,
+            blur: DEFAULT_SHADOW.blur,
+            angle: DEFAULT_SHADOW.angle,
+            skew: DEFAULT_SHADOW.skew
+          };
+        }
+        const fallbackW = Math.max(16, Math.round(w * 0.6));
+        return {
+          id: state.nextId++,
+          x: Math.round(w / 2),
+          y: Math.round(h * 0.85),
+          w: fallbackW,
+          h: Math.max(14, Math.round(fallbackW * 0.24)),
+          shape: DEFAULT_SHADOW.shape,
+          color: DEFAULT_SHADOW.color,
+          opacity: DEFAULT_SHADOW.opacity,
+          blur: DEFAULT_SHADOW.blur,
+          angle: DEFAULT_SHADOW.angle,
+          skew: DEFAULT_SHADOW.skew
+        };
+      }
+
+      function loadImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            const shadow = detectInitialShadow(img);
+            const pngName = file.name.replace(/\.[^.]+$/, '') + '.png';
+            resolve({
+              id: state.nextId++,
+              name: pngName,
+              thumbUrl: url,
+              img,
+              width: img.naturalWidth,
+              height: img.naturalHeight,
+              shadows: [shadow],
+              selectedShadowId: shadow.id
+            });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error(`無法讀取圖片：${file.name}`));
+          };
+          img.src = url;
+        });
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList).filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+        if (!files.length) return;
+        const firstNewIndex = state.items.length;
+        const loaded = await Promise.allSettled(files.map(loadImageFile));
+        const okItems = loaded.filter(r => r.status === 'fulfilled').map(r => r.value);
+        if (!okItems.length) return;
+        state.items.push(...okItems);
+        if (state.currentIndex === -1) {
+          state.currentIndex = firstNewIndex;
+        }
+        renderAll();
+      }
+
+      function computeScale(item) {
+        if (state.zoom !== 'auto') return Number(state.zoom);
+        const availW = Math.max(120, el.stageArea.clientWidth - 160);
+        const availH = Math.max(120, el.stageArea.clientHeight - 180);
+        return Math.max(0.1, Math.min(availW / item.width, availH / item.height, 2.5));
+      }
+
+      function rotatedCursor(baseDeg, angleDeg) {
+        const a = ((baseDeg + (angleDeg || 0)) % 180 + 180) % 180;
+        if (a < 22.5 || a >= 157.5) return 'ew-resize';
+        if (a < 67.5) return 'nwse-resize';
+        if (a < 112.5) return 'ns-resize';
+        return 'nesw-resize';
+      }
+
+      // 回傳局部座標系下的 8 個縮放控制點（含長方形歪斜偏移）
+      function getLocalHandles(s) {
+        const hw = s.w / 2;
+        const hh = s.h / 2;
+        const ang = s.angle || 0;
+        const tan = getSkewTan(s);
+        const pt = (lx0, ly0, key, baseDeg) => ({
+          key,
+          lx: lx0 - ly0 * tan,
+          ly: ly0,
+          cursor: rotatedCursor(baseDeg, ang)
+        });
+        return [
+          pt(-hw, -hh, 'nw', 45),
+          pt(0, -hh, 'n', 90),
+          pt(hw, -hh, 'ne', 135),
+          pt(hw, 0, 'e', 0),
+          pt(hw, hh, 'se', 45),
+          pt(0, hh, 's', 90),
+          pt(-hw, hh, 'sw', 135),
+          pt(-hw, 0, 'w', 0)
+        ];
+      }
+
+      function drawGizmos(item, viewBounds = getCompositeBounds(item, true), exportBounds = getCompositeBounds(item, false)) {
+        const sc = state.scale;
+        const dispW = Math.round(viewBounds.width * sc);
+        const dispH = Math.round(viewBounds.height * sc);
+        const cssW = dispW + PAD * 2;
+        const cssH = dispH + PAD * 2;
+        const dpr = window.devicePixelRatio || 1;
+
+        el.gizmoCanvas.style.left = `${Math.round(viewBounds.minX * sc) - PAD}px`;
+        el.gizmoCanvas.style.top = `${Math.round(viewBounds.minY * sc) - PAD}px`;
+        el.gizmoCanvas.style.width = `${cssW}px`;
+        el.gizmoCanvas.style.height = `${cssH}px`;
+        el.gizmoCanvas.width = Math.round(cssW * dpr);
+        el.gizmoCanvas.height = Math.round(cssH * dpr);
+
+        gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        gctx.clearRect(0, 0, cssW, cssH);
+        if (!state.showGizmo) return;
+
+        const toX = ix => PAD + (ix - viewBounds.minX) * sc;
+        const toY = iy => PAD + (iy - viewBounds.minY) * sc;
+
+        // 標示原圖範圍與超出擴展後的輸出邊界
+        gctx.save();
+        gctx.setLineDash([4, 4]);
+        gctx.lineWidth = 1;
+        gctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        gctx.strokeRect(toX(0), toY(0), item.width * sc, item.height * sc);
+        const expanded =
+          exportBounds.minX < 0 || exportBounds.minY < 0 ||
+          exportBounds.maxX > item.width || exportBounds.maxY > item.height;
+        if (expanded) {
+          gctx.strokeStyle = 'rgba(63, 185, 80, 0.5)';
+          gctx.strokeRect(
+            toX(exportBounds.minX),
+            toY(exportBounds.minY),
+            exportBounds.width * sc,
+            exportBounds.height * sc
+          );
+        }
+        gctx.restore();
+
+        for (const s of item.shadows) {
+          const isSel = s.id === item.selectedShadowId;
+          const cx = toX(s.x);
+          const cy = toY(s.y);
+          const rx = (s.w / 2) * sc;
+          const ry = (s.h / 2) * sc;
+          const rad = (s.angle || 0) * Math.PI / 180;
+
+          // 未選取陰影顯示細虛線，方便於圖層下方辨識與點擊
+          const skPx = getSkewOffset(s) * sc;
+          gctx.save();
+          gctx.translate(cx, cy);
+          gctx.rotate(rad);
+          if (s.shape === 'rect') {
+            traceParallelogram(gctx, rx, ry, skPx);
+          } else {
+            gctx.beginPath();
+            gctx.ellipse(0, 0, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+          }
+          gctx.setLineDash(isSel ? [6, 4] : [3, 4]);
+          gctx.lineWidth = isSel ? 2 : 1.2;
+          gctx.strokeStyle = isSel ? '#ffffff' : 'rgba(255,255,255,0.55)';
+          gctx.stroke();
+          if (isSel) {
+            gctx.lineDashOffset = 5;
+            gctx.strokeStyle = '#3b82f6';
+            gctx.stroke();
+          }
+          gctx.restore();
+
+          if (!isSel) continue;
+
+          // 旋轉外框、中心十字、8 個縮放控制點與上方旋轉控制點
+          gctx.save();
+          gctx.translate(cx, cy);
+          gctx.rotate(rad);
+
+          if (s.shape !== 'rect') {
+            gctx.strokeStyle = 'rgba(76, 154, 255, 0.75)';
+            gctx.lineWidth = 1;
+            gctx.strokeRect(-rx, -ry, rx * 2, ry * 2);
+          }
+
+          // 旋轉連接線與圓形控制點（對齊頂邊中點）
+          const rotY = -ry - ROTATE_STEM_PX;
+          gctx.beginPath();
+          gctx.moveTo(skPx, -ry);
+          gctx.lineTo(skPx, rotY);
+          gctx.strokeStyle = 'rgba(76, 154, 255, 0.9)';
+          gctx.lineWidth = 1.5;
+          gctx.stroke();
+
+          gctx.beginPath();
+          gctx.arc(skPx, rotY, 6, 0, Math.PI * 2);
+          gctx.fillStyle = '#ffffff';
+          gctx.fill();
+          gctx.strokeStyle = '#1d4ed8';
+          gctx.lineWidth = 1.8;
+          gctx.stroke();
+
+          gctx.beginPath();
+          gctx.moveTo(-6, 0);
+          gctx.lineTo(6, 0);
+          gctx.moveTo(0, -6);
+          gctx.lineTo(0, 6);
+          gctx.strokeStyle = '#ffffff';
+          gctx.lineWidth = 2;
+          gctx.stroke();
+          gctx.strokeStyle = '#3b82f6';
+          gctx.lineWidth = 1;
+          gctx.stroke();
+
+          for (const h of getLocalHandles(s)) {
+            const hx = h.lx * sc;
+            const hy = h.ly * sc;
+            gctx.fillStyle = '#ffffff';
+            gctx.strokeStyle = '#1d4ed8';
+            gctx.lineWidth = 1.5;
+            gctx.fillRect(hx - 4, hy - 4, 8, 8);
+            gctx.strokeRect(hx - 4, hy - 4, 8, 8);
+          }
+          gctx.restore();
+        }
+      }
+
+      function updateImgIndicator(item, exportBounds) {
+        const n = state.items.length;
+        if (!item) {
+          el.imgIndicator.textContent = '尚未載入圖片';
+          return;
+        }
+        const bounds = exportBounds || getCompositeBounds(item, false);
+        const sizeLabel = (bounds.width > item.width || bounds.height > item.height)
+          ? `原圖 ${item.width}×${item.height} → 輸出 ${bounds.width}×${bounds.height}`
+          : `${item.width}×${item.height}`;
+        el.imgIndicator.textContent = `第 ${state.currentIndex + 1} / ${n} 張 — ${item.name} (${sizeLabel})`;
+      }
+
+      function renderCanvases() {
+        const item = currentItem();
+        if (!item) {
+          el.emptyState.hidden = false;
+          el.canvasWrap.hidden = true;
+          return;
+        }
+        el.emptyState.hidden = true;
+        el.canvasWrap.hidden = false;
+
+        state.scale = computeScale(item);
+        const sc = state.scale;
+        const viewBounds = getCompositeBounds(item, true);
+        const exportBounds = getCompositeBounds(item, false);
+
+        // .canvas-wrap 維持原圖尺寸居中，確保拖曳超出邊界時原圖位置固定不晃動
+        el.canvasWrap.style.width = `${Math.round(item.width * sc)}px`;
+        el.canvasWrap.style.height = `${Math.round(item.height * sc)}px`;
+
+        if (el.previewCanvas.width !== viewBounds.width || el.previewCanvas.height !== viewBounds.height) {
+          el.previewCanvas.width = viewBounds.width;
+          el.previewCanvas.height = viewBounds.height;
+        }
+        el.previewCanvas.style.left = `${Math.round(viewBounds.minX * sc)}px`;
+        el.previewCanvas.style.top = `${Math.round(viewBounds.minY * sc)}px`;
+        el.previewCanvas.style.width = `${Math.round(viewBounds.width * sc)}px`;
+        el.previewCanvas.style.height = `${Math.round(viewBounds.height * sc)}px`;
+
+        renderComposite(pctx, item, viewBounds);
+        drawGizmos(item, viewBounds, exportBounds);
+        updateImgIndicator(item, exportBounds);
+      }
+
+      function syncParamInputs() {
+        const item = currentItem();
+        const s = currentShadow(item);
+        const controls = [
+          el.inputShape,
+          el.rangeX, el.numX, el.rangeY, el.numY,
+          el.rangeW, el.numW, el.rangeH, el.numH,
+          el.rangeAngle, el.numAngle,
+          el.inputColor, el.rangeOpacity, el.numOpacity,
+          el.rangeBlur, el.numBlur
+        ];
+
+        el.deleteShadowBtn.disabled = !s;
+        el.rightDeleteShadowBtn.disabled = !s;
+        el.dupShadowBtn.disabled = !s;
+
+        if (!item || !s) {
+          controls.forEach(c => { c.disabled = true; });
+          el.rangeSkew.disabled = el.numSkew.disabled = true;
+          el.inputShape.value = DEFAULT_SHADOW.shape;
+          el.rangeSkew.value = el.numSkew.value = 0;
+          el.hexLabel.textContent = DEFAULT_SHADOW.color.toUpperCase();
+          return;
+        }
+
+        controls.forEach(c => { c.disabled = false; });
+
+        el.inputShape.value = s.shape || DEFAULT_SHADOW.shape;
+        const isRect = s.shape === 'rect';
+        el.rangeSkew.disabled = el.numSkew.disabled = !isRect;
+
+        el.rangeX.min = Math.min(-item.width, Math.round(s.x - 100));
+        el.rangeX.max = Math.max(item.width * 2, Math.round(s.x + 100));
+        el.rangeY.min = Math.min(-item.height, Math.round(s.y - 100));
+        el.rangeY.max = Math.max(item.height * 2, Math.round(s.y + 100));
+        el.rangeW.max = Math.max(600, item.width * 3, Math.round(s.w + 100));
+        el.rangeH.max = Math.max(600, item.height * 3, Math.round(s.h + 100));
+        el.rangeBlur.max = Math.max(20, Math.ceil(s.blur));
+
+        el.rangeX.value = el.numX.value = Math.round(s.x);
+        el.rangeY.value = el.numY.value = Math.round(s.y);
+        el.rangeW.value = el.numW.value = Math.round(s.w);
+        el.rangeH.value = el.numH.value = Math.round(s.h);
+        el.rangeAngle.value = el.numAngle.value = Math.round(s.angle || 0);
+        el.rangeSkew.value = el.numSkew.value = Math.round(s.skew || 0);
+        el.inputColor.value = s.color;
+        el.hexLabel.textContent = s.color.toUpperCase();
+        const opPct = Math.round(s.opacity * 100);
+        el.rangeOpacity.value = el.numOpacity.value = opPct;
+        el.rangeBlur.value = el.numBlur.value = s.blur;
+      }
+
+      function formatShadowLabel(idx, s) {
+        const shapeName = s.shape === 'rect' ? '長方' : '橢圓';
+        const ang = Math.round(s.angle || 0);
+        const sk = s.shape === 'rect' ? Math.round(s.skew || 0) : 0;
+        const parts = [`${Math.round(s.w)}×${Math.round(s.h)}`];
+        if (ang) parts.push(`${ang}°`);
+        if (sk) parts.push(`歪${sk}°`);
+        return `陰影 #${idx + 1}・${shapeName} (${parts.join(', ')})`;
+      }
+
+      function renderShadowList() {
+        const item = currentItem();
+        el.shadowList.innerHTML = '';
+        if (!item) {
+          el.shadowList.innerHTML = '<div class="muted-hint">請先匯入圖片</div>';
+          return;
+        }
+        if (!item.shadows.length) {
+          el.shadowList.innerHTML = '<div class="muted-hint">目前沒有陰影，點擊「+ 新增陰影」建立</div>';
+          return;
+        }
+        item.shadows.forEach((s, idx) => {
+          const row = document.createElement('div');
+          row.className = 'shadow-item' + (s.id === item.selectedShadowId ? ' active' : '');
+          row.dataset.id = String(s.id);
+
+          const swatch = document.createElement('span');
+          swatch.className = 'shadow-swatch';
+          swatch.style.background = s.color;
+          swatch.style.opacity = String(Math.max(0.25, s.opacity));
+
+          const label = document.createElement('span');
+          label.className = 'shadow-label';
+          label.textContent = formatShadowLabel(idx, s);
+
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'danger shadow-item-del';
+          del.textContent = '✕';
+          del.title = '刪除此陰影';
+          del.addEventListener('click', e => {
+            e.stopPropagation();
+            deleteShadowById(s.id);
+          });
+
+          row.append(swatch, label, del);
+          row.addEventListener('click', () => {
+            item.selectedShadowId = s.id;
+            renderShadowList();
+            syncParamInputs();
+            drawGizmos(item);
+          });
+          el.shadowList.appendChild(row);
+        });
+      }
+
+      function renderToolbarAndThumbs() {
+        const n = state.items.length;
+        const item = currentItem();
+
+        el.countBadge.textContent = `${n} 張圖片`;
+        el.clearAllBtn.disabled = n === 0;
+        el.addShadowBtn.disabled = !item;
+        el.prevImgBtn.disabled = n <= 1;
+        el.nextImgBtn.disabled = n <= 1;
+        el.removeImgBtn.disabled = !item;
+        el.exportAllBtn.disabled = n === 0;
+        el.exportAllBtn.textContent = `⬇ 一鍵匯出全部 PNG (${n})`;
+        el.exportZipBtn.hidden = n <= 1;
+
+        updateImgIndicator(item);
+
+        el.thumbStrip.innerHTML = '';
+        state.items.forEach((it, idx) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'thumb-chip' + (idx === state.currentIndex ? ' active' : '');
+          chip.title = it.name;
+
+          const thumb = document.createElement('img');
+          thumb.src = it.thumbUrl;
+          thumb.alt = it.name;
+
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = it.name;
+
+          chip.append(thumb, nameSpan);
+          chip.addEventListener('click', () => {
+            state.currentIndex = idx;
+            renderAll();
+          });
+          el.thumbStrip.appendChild(chip);
+        });
+      }
+
+      function renderAll() {
+        renderToolbarAndThumbs();
+        renderShadowList();
+        syncParamInputs();
+        renderCanvases();
+      }
+
+      // 更新左側陰影列表文字（拖曳時不重建 DOM，只就地更新尺寸文字）
+      function updateActiveShadowListText() {
+        const item = currentItem();
+        const s = currentShadow(item);
+        if (!item || !s) return;
+        const idx = item.shadows.findIndex(x => x.id === s.id);
+        const row = el.shadowList.querySelector(`.shadow-item[data-id="${s.id}"]`);
+        if (row) {
+          const lbl = row.querySelector('.shadow-label');
+          if (lbl) lbl.textContent = formatShadowLabel(idx, s);
+          const sw = row.querySelector('.shadow-swatch');
+          if (sw) {
+            sw.style.background = s.color;
+            sw.style.opacity = String(Math.max(0.25, s.opacity));
+          }
+        }
+      }
+
+      function deleteShadowById(shadowId) {
+        const item = currentItem();
+        if (!item || shadowId == null) return;
+        const idx = item.shadows.findIndex(s => s.id === shadowId);
+        if (idx === -1) return;
+        item.shadows.splice(idx, 1);
+        if (item.selectedShadowId === shadowId) {
+          const next = item.shadows[Math.min(idx, item.shadows.length - 1)] || null;
+          item.selectedShadowId = next ? next.id : null;
+        }
+        renderShadowList();
+        syncParamInputs();
+        renderCanvases();
+      }
+
+      function addShadow(cloneFromSelected = false) {
+        const item = currentItem();
+        if (!item) return;
+        const src = cloneFromSelected ? currentShadow(item) : null;
+        const newW = Math.max(16, Math.round(item.width * 0.5));
+        const shadow = src
+          ? { ...src, id: state.nextId++, x: src.x + 12, y: src.y + 8 }
+          : {
+              id: state.nextId++,
+              x: Math.round(item.width / 2),
+              y: Math.round(item.height * 0.85),
+              w: newW,
+              h: Math.max(14, Math.round(newW * 0.24)),
+              shape: DEFAULT_SHADOW.shape,
+              color: DEFAULT_SHADOW.color,
+              opacity: DEFAULT_SHADOW.opacity,
+              blur: DEFAULT_SHADOW.blur,
+              angle: DEFAULT_SHADOW.angle,
+              skew: DEFAULT_SHADOW.skew
+            };
+        item.shadows.push(shadow);
+        item.selectedShadowId = shadow.id;
+        renderShadowList();
+        syncParamInputs();
+        renderCanvases();
+      }
+
+      function switchImage(delta) {
+        const n = state.items.length;
+        if (n <= 1) return;
+        state.currentIndex = (state.currentIndex + delta + n) % n;
+        renderAll();
+      }
+
+      function bindNumberPair(rangeEl, numEl, getter, setter) {
+        const apply = raw => {
+          const s = currentShadow();
+          if (!s) return;
+          const v = Number(raw);
+          if (!Number.isFinite(v)) return;
+          setter(s, v);
+          const actual = getter(s);
+          rangeEl.value = actual;
+          numEl.value = actual;
+          updateActiveShadowListText();
+          renderCanvases();
+        };
+        rangeEl.addEventListener('input', () => apply(rangeEl.value));
+        numEl.addEventListener('input', () => apply(numEl.value));
+      }
+
+      bindNumberPair(el.rangeX, el.numX, s => Math.round(s.x), (s, v) => { s.x = Math.round(v); });
+      bindNumberPair(el.rangeY, el.numY, s => Math.round(s.y), (s, v) => { s.y = Math.round(v); });
+      bindNumberPair(el.rangeW, el.numW, s => Math.round(s.w), (s, v) => { s.w = Math.max(4, Math.round(v)); });
+      bindNumberPair(el.rangeH, el.numH, s => Math.round(s.h), (s, v) => { s.h = Math.max(4, Math.round(v)); });
+      bindNumberPair(
+        el.rangeAngle,
+        el.numAngle,
+        s => Math.round(s.angle || 0),
+        (s, v) => { s.angle = normalizeAngle(Math.round(v)); }
+      );
+      bindNumberPair(
+        el.rangeSkew,
+        el.numSkew,
+        s => Math.round(s.skew || 0),
+        (s, v) => { s.skew = Math.max(-75, Math.min(75, Math.round(v))); }
+      );
+      bindNumberPair(
+        el.rangeOpacity,
+        el.numOpacity,
+        s => Math.round(s.opacity * 100),
+        (s, v) => { s.opacity = Math.max(0, Math.min(100, v)) / 100; }
+      );
+      bindNumberPair(
+        el.rangeBlur,
+        el.numBlur,
+        s => s.blur,
+        (s, v) => {
+          s.blur = Math.round(Math.max(0, v) * 10) / 10;
+          el.rangeBlur.max = Math.max(20, Math.ceil(s.blur));
+        }
+      );
+
+      el.inputShape.addEventListener('change', () => {
+        const s = currentShadow();
+        if (!s) return;
+        s.shape = el.inputShape.value === 'rect' ? 'rect' : 'ellipse';
+        syncParamInputs();
+        updateActiveShadowListText();
+        renderCanvases();
+      });
+
+      el.inputColor.addEventListener('input', () => {
+        const s = currentShadow();
+        if (!s) return;
+        s.color = el.inputColor.value;
+        el.hexLabel.textContent = s.color.toUpperCase();
+        updateActiveShadowListText();
+        renderCanvases();
+      });
+
+      // 右側畫布滑鼠互動（以固定位置的 canvasWrap 為原圖 (0,0) 參考，確保拖曳擴展邊界時不偏移）
+      function toImageCoords(e) {
+        const rect = el.canvasWrap.getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) / state.scale,
+          y: (e.clientY - rect.top) / state.scale
+        };
+      }
+
+      function hitTestRotateHandle(s, imgX, imgY) {
+        const loc = toLocal(s, imgX, imgY);
+        const rotX = getSkewOffset(s);
+        const rotY = -s.h / 2 - ROTATE_STEM_PX / state.scale;
+        const tol = HANDLE_HIT_PX / state.scale;
+        return Math.hypot(loc.x - rotX, loc.y - rotY) <= tol;
+      }
+
+      function hitTestHandle(s, imgX, imgY) {
+        const loc = toLocal(s, imgX, imgY);
+        const tol = HANDLE_HIT_PX / state.scale;
+        for (const h of getLocalHandles(s)) {
+          if (Math.abs(loc.x - h.lx) <= tol && Math.abs(loc.y - h.ly) <= tol) {
+            return h;
+          }
+        }
+        return null;
+      }
+
+      function hitTestShadowBody(item, imgX, imgY) {
+        for (let i = item.shadows.length - 1; i >= 0; i--) {
+          const s = item.shadows[i];
+          const rx = Math.max(6, s.w / 2);
+          const ry = Math.max(6, s.h / 2);
+          const loc = toLocal(s, imgX, imgY);
+          if (s.shape === 'rect') {
+            const unskewedX = loc.x + loc.y * getSkewTan(s);
+            if (Math.abs(unskewedX) <= rx && Math.abs(loc.y) <= ry) return s;
+          } else {
+            const dx = loc.x / rx;
+            const dy = loc.y / ry;
+            if (dx * dx + dy * dy <= 1) return s;
+          }
+        }
+        return null;
+      }
+
+      el.gizmoCanvas.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        const item = currentItem();
+        if (!item) return;
+        const pt = toImageCoords(e);
+        const sel = currentShadow(item);
+
+        if (sel && state.showGizmo) {
+          if (hitTestRotateHandle(sel, pt.x, pt.y)) {
+            state.drag = { mode: 'rotate', shadowId: sel.id };
+            el.gizmoCanvas.style.cursor = 'grabbing';
+            el.gizmoCanvas.setPointerCapture(e.pointerId);
+            return;
+          }
+          const handle = hitTestHandle(sel, pt.x, pt.y);
+          if (handle) {
+            state.drag = {
+              mode: 'resize',
+              handle: handle.key,
+              shadowId: sel.id,
+              init: {
+                cx: sel.x,
+                cy: sel.y,
+                w: sel.w,
+                h: sel.h,
+                angle: sel.angle || 0,
+                skewTan: getSkewTan(sel)
+              }
+            };
+            el.gizmoCanvas.setPointerCapture(e.pointerId);
+            return;
+          }
+        }
+
+        const hit = hitTestShadowBody(item, pt.x, pt.y);
+        if (hit) {
+          if (item.selectedShadowId !== hit.id) {
+            item.selectedShadowId = hit.id;
+            renderShadowList();
+            syncParamInputs();
+            drawGizmos(item);
+          }
+          state.drag = {
+            mode: 'move',
+            shadowId: hit.id,
+            offsetX: pt.x - hit.x,
+            offsetY: pt.y - hit.y
+          };
+          el.gizmoCanvas.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        if (item.selectedShadowId !== null) {
+          item.selectedShadowId = null;
+          renderShadowList();
+          syncParamInputs();
+          drawGizmos(item);
+        }
+      });
+
+      el.gizmoCanvas.addEventListener('pointermove', e => {
+        const item = currentItem();
+        if (!item) return;
+        const pt = toImageCoords(e);
+
+        if (!state.drag) {
+          const sel = currentShadow(item);
+          if (sel && state.showGizmo && hitTestRotateHandle(sel, pt.x, pt.y)) {
+            el.gizmoCanvas.style.cursor = 'grab';
+            return;
+          }
+          const h = sel && state.showGizmo ? hitTestHandle(sel, pt.x, pt.y) : null;
+          if (h) {
+            el.gizmoCanvas.style.cursor = h.cursor;
+          } else {
+            el.gizmoCanvas.style.cursor = hitTestShadowBody(item, pt.x, pt.y) ? 'move' : 'default';
+          }
+          return;
+        }
+
+        const s = item.shadows.find(x => x.id === state.drag.shadowId);
+        if (!s) return;
+
+        if (state.drag.mode === 'move') {
+          s.x = Math.round(pt.x - state.drag.offsetX);
+          s.y = Math.round(pt.y - state.drag.offsetY);
+        } else if (state.drag.mode === 'rotate') {
+          let deg = Math.atan2(pt.y - s.y, pt.x - s.x) * 180 / Math.PI + 90;
+          deg = e.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg);
+          s.angle = normalizeAngle(deg);
+          el.gizmoCanvas.style.cursor = 'grabbing';
+        } else if (state.drag.mode === 'resize') {
+          const init = state.drag.init;
+          const hk = state.drag.handle;
+          const loc = rotatePoint(pt.x - init.cx, pt.y - init.cy, -init.angle);
+          const ux = loc.x + loc.y * init.skewTan;
+          const uy = loc.y;
+          if (e.altKey) {
+            let nw = init.w;
+            let nh = init.h;
+            if (hk.includes('e') || hk.includes('w')) nw = Math.max(4, Math.abs(ux) * 2);
+            if (hk.includes('n') || hk.includes('s')) nh = Math.max(4, Math.abs(uy) * 2);
+            s.x = Math.round(init.cx);
+            s.y = Math.round(init.cy);
+            s.w = Math.round(nw);
+            s.h = Math.round(nh);
+          } else {
+            let l = -init.w / 2;
+            let r = init.w / 2;
+            let t = -init.h / 2;
+            let b = init.h / 2;
+            if (hk.includes('w')) l = Math.min(r - 4, ux);
+            if (hk.includes('e')) r = Math.max(l + 4, ux);
+            if (hk.includes('n')) t = Math.min(b - 4, uy);
+            if (hk.includes('s')) b = Math.max(t + 4, uy);
+            s.w = Math.max(4, Math.round(r - l));
+            s.h = Math.max(4, Math.round(b - t));
+            const midUx = (l + r) / 2;
+            const midUy = (t + b) / 2;
+            const shift = rotatePoint(midUx - midUy * init.skewTan, midUy, init.angle);
+            s.x = Math.round(init.cx + shift.x);
+            s.y = Math.round(init.cy + shift.y);
+          }
+        }
+
+        syncParamInputs();
+        updateActiveShadowListText();
+        renderCanvases();
+      });
+
+      const endDrag = e => {
+        if (!state.drag) return;
+        state.drag = null;
+        if (el.gizmoCanvas.hasPointerCapture(e.pointerId)) {
+          el.gizmoCanvas.releasePointerCapture(e.pointerId);
+        }
+      };
+      el.gizmoCanvas.addEventListener('pointerup', endDrag);
+      el.gizmoCanvas.addEventListener('pointercancel', endDrag);
+
+      // 匯出單張合成 PNG Blob（依聯集邊界動態擴展畫布，完整保留超出原圖的陰影）
+      function exportItemPngBlob(item) {
+        return new Promise((resolve, reject) => {
+          const bounds = getCompositeBounds(item, false);
+          const off = document.createElement('canvas');
+          off.width = bounds.width;
+          off.height = bounds.height;
+          renderComposite(off.getContext('2d'), item, bounds);
+          off.toBlob(blob => {
+            if (blob) resolve(blob);
+            else reject(new Error(`匯出失敗：${item.name}`));
+          }, 'image/png');
+        });
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      // 預先建立 CRC32 查表供純前端 ZIP Store 打包使用
+      const CRC_TABLE = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        CRC_TABLE[i] = c >>> 0;
+      }
+
+      function crc32(bytes) {
+        let c = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) {
+          c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+        }
+        return (c ^ 0xffffffff) >>> 0;
+      }
+
+      function buildStoreZip(entries) {
+        const encoder = new TextEncoder();
+        const now = new Date();
+        const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+        const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const entry of entries) {
+          const nameBytes = encoder.encode(entry.name);
+          const data = entry.data;
+          const crc = crc32(data);
+
+          const lh = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(lh.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true); // UTF-8 檔名旗標
+          lv.setUint16(8, 0, true); // Store 無壓縮
+          lv.setUint16(10, dosTime, true);
+          lv.setUint16(12, dosDate, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, data.length, true);
+          lv.setUint32(22, data.length, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          lh.set(nameBytes, 30);
+
+          localParts.push(lh, data);
+
+          const ch = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(ch.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, dosTime, true);
+          cv.setUint16(14, dosDate, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, data.length, true);
+          cv.setUint32(24, data.length, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0, true);
+          cv.setUint32(42, offset, true);
+          ch.set(nameBytes, 46);
+
+          centralParts.push(ch);
+          offset += lh.length + data.length;
+        }
+
+        const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+      }
+
+      async function exportAllPngs() {
+        if (!state.items.length) return;
+        el.exportAllBtn.disabled = true;
+        try {
+          for (let i = 0; i < state.items.length; i++) {
+            const item = state.items[i];
+            const blob = await exportItemPngBlob(item);
+            triggerDownload(blob, item.name);
+            if (i < state.items.length - 1) {
+              await new Promise(r => setTimeout(r, 160));
+            }
+          }
+        } finally {
+          el.exportAllBtn.disabled = false;
+        }
+      }
+
+      async function exportZip() {
+        if (!state.items.length) return;
+        el.exportZipBtn.disabled = true;
+        try {
+          const usedNames = new Set();
+          const entries = [];
+          for (const item of state.items) {
+            let name = item.name;
+            if (usedNames.has(name)) {
+              const stem = name.replace(/\.png$/i, '');
+              let k = 2;
+              while (usedNames.has(`${stem} (${k}).png`)) k++;
+              name = `${stem} (${k}).png`;
+            }
+            usedNames.add(name);
+            const blob = await exportItemPngBlob(item);
+            entries.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
+          }
+          const zipBlob = buildStoreZip(entries);
+          triggerDownload(zipBlob, 'shadows_png_export.zip');
+        } finally {
+          el.exportZipBtn.disabled = false;
+        }
+      }
+
+      // 事件綁定
+      el.importBtn.addEventListener('click', () => el.fileInput.click());
+      el.emptyImportBtn.addEventListener('click', () => el.fileInput.click());
+      el.fileInput.addEventListener('change', () => {
+        if (el.fileInput.files.length) handleFiles(el.fileInput.files);
+        el.fileInput.value = '';
+      });
+
+      el.clearAllBtn.addEventListener('click', () => {
+        state.items.forEach(it => URL.revokeObjectURL(it.thumbUrl));
+        state.items = [];
+        state.currentIndex = -1;
+        renderAll();
+      });
+
+      el.removeImgBtn.addEventListener('click', () => {
+        const item = currentItem();
+        if (!item) return;
+        URL.revokeObjectURL(item.thumbUrl);
+        state.items.splice(state.currentIndex, 1);
+        if (!state.items.length) {
+          state.currentIndex = -1;
+        } else {
+          state.currentIndex = Math.min(state.currentIndex, state.items.length - 1);
+        }
+        renderAll();
+      });
+
+      el.prevImgBtn.addEventListener('click', () => switchImage(-1));
+      el.nextImgBtn.addEventListener('click', () => switchImage(1));
+
+      el.addShadowBtn.addEventListener('click', () => addShadow(false));
+      el.dupShadowBtn.addEventListener('click', () => addShadow(true));
+
+      const deleteSelected = () => {
+        const item = currentItem();
+        if (item && item.selectedShadowId != null) deleteShadowById(item.selectedShadowId);
+      };
+      el.deleteShadowBtn.addEventListener('click', deleteSelected);
+      el.rightDeleteShadowBtn.addEventListener('click', deleteSelected);
+
+      el.toggleGizmo.addEventListener('change', () => {
+        state.showGizmo = el.toggleGizmo.checked;
+        const item = currentItem();
+        if (item) drawGizmos(item);
+      });
+
+      el.zoomSelect.addEventListener('change', () => {
+        state.zoom = el.zoomSelect.value;
+        renderCanvases();
+      });
+
+      document.querySelectorAll('.bg-swatch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.bg-swatch-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          el.stageArea.className = `stage-area ${btn.dataset.bg}`;
+        });
+      });
+
+      el.stageArea.addEventListener('pointerdown', e => {
+        if (e.target !== el.stageArea) return;
+        const item = currentItem();
+        if (item && item.selectedShadowId !== null) {
+          item.selectedShadowId = null;
+          renderShadowList();
+          syncParamInputs();
+          drawGizmos(item);
+        }
+      });
+
+      el.exportAllBtn.addEventListener('click', exportAllPngs);
+      el.exportZipBtn.addEventListener('click', exportZip);
+
+      // 鍵盤 Delete / Backspace 刪除選取陰影
+      window.addEventListener('keydown', e => {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          const item = currentItem();
+          if (item && item.selectedShadowId != null) {
+            e.preventDefault();
+            deleteShadowById(item.selectedShadowId);
+          }
+        } else if (e.key === 'ArrowLeft') {
+          switchImage(-1);
+        } else if (e.key === 'ArrowRight') {
+          switchImage(1);
+        }
+      });
+
+      // 全視窗拖放圖片匯入
+      let dragCounter = 0;
+      window.addEventListener('dragenter', e => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+        e.preventDefault();
+        dragCounter++;
+        el.dropOverlay.classList.add('visible');
+      });
+      window.addEventListener('dragover', e => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types).includes('Files')) return;
+        e.preventDefault();
+      });
+      window.addEventListener('dragleave', () => {
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) el.dropOverlay.classList.remove('visible');
+      });
+      window.addEventListener('drop', e => {
+        e.preventDefault();
+        dragCounter = 0;
+        el.dropOverlay.classList.remove('visible');
+        if (e.dataTransfer && e.dataTransfer.files.length) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.zoom === 'auto' && currentItem()) renderCanvases();
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

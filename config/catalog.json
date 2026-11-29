@@ -1,0 +1,469 @@
+{
+  "themes": {
+    "flowerbed": {
+      "id": "flowerbed",
+      "name": "春櫻花圃",
+      "desc": "嫩綠草坡與水窪，四周環繞木柵欄，彩蝶隨花瓣翩翩飛舞",
+      "pageBg": "linear-gradient(180deg, #b8e2d9 0%, #d8f0e8 48%, #eef7f1 100%)"
+    },
+    "forest": {
+      "id": "forest",
+      "name": "迷霧森林",
+      "desc": "深綠苔蘚與青苔奇石，林間灑落斜射光束，小狐狸與松鼠偶爾探頭",
+      "pageBg": "linear-gradient(180deg, #9ec9bc 0%, #c4e0d5 48%, #e2f0e9 100%)"
+    },
+    "oasis": {
+      "id": "oasis",
+      "name": "沙漠綠洲",
+      "desc": "暖金沙丘環抱清澈綠洲水池，夕陽星塵下有小駱駝緩步經過",
+      "pageBg": "linear-gradient(180deg, #eed7b4 0%, #f7e9d1 50%, #fcf6ea 100%)"
+    }
+  },
+  "species": [
+    {
+      "id": "fb_c1",
+      "name": "紫薰衣草",
+      "theme": "flowerbed",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "upright_flower"
+    },
+    {
+      "id": "fb_c2",
+      "name": "白雛菊叢",
+      "theme": "flowerbed",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "fb_c3",
+      "name": "暖陽向日葵",
+      "theme": "flowerbed",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "upright_flower"
+    },
+    {
+      "id": "fb_c4",
+      "name": "粉鬱金香",
+      "theme": "flowerbed",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "upright_flower"
+    },
+    {
+      "id": "fb_c5",
+      "name": "藍風信子",
+      "theme": "flowerbed",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "upright_flower"
+    },
+    {
+      "id": "fb_r1",
+      "name": "緋紅玫瑰叢",
+      "theme": "flowerbed",
+      "rarity": "rare",
+      "requiredDays": 2,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "fb_r2",
+      "name": "晨露繡球花",
+      "theme": "flowerbed",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "fb_r3",
+      "name": "香檳山茶花",
+      "theme": "flowerbed",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "fb_r4",
+      "name": "紫藤花架",
+      "theme": "flowerbed",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fb_e1",
+      "name": "黃金桂花樹",
+      "theme": "flowerbed",
+      "rarity": "epic",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fb_e2",
+      "name": "霓虹藍花楹",
+      "theme": "flowerbed",
+      "rarity": "epic",
+      "requiredDays": 4,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fb_l1",
+      "name": "千本櫻神木",
+      "theme": "flowerbed",
+      "rarity": "legendary",
+      "requiredDays": 5,
+      "size": "giant_sacred"
+    },
+    {
+      "id": "fo_c1",
+      "name": "翠玉蕨叢",
+      "theme": "forest",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "fo_c2",
+      "name": "紅傘小蘑菇",
+      "theme": "forest",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "mini_ground"
+    },
+    {
+      "id": "fo_c3",
+      "name": "青苔橡木苗",
+      "theme": "forest",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fo_c4",
+      "name": "白樺幼樹",
+      "theme": "forest",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fo_c5",
+      "name": "森之鈴蘭",
+      "theme": "forest",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "fo_r1",
+      "name": "星光螢菇",
+      "theme": "forest",
+      "rarity": "rare",
+      "requiredDays": 2,
+      "size": "mini_ground"
+    },
+    {
+      "id": "fo_r2",
+      "name": "秋霞紅楓樹",
+      "theme": "forest",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fo_r3",
+      "name": "金扇銀杏樹",
+      "theme": "forest",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fo_r4",
+      "name": "幽谷翠竹",
+      "theme": "forest",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fo_e1",
+      "name": "蒼翠盆景古松",
+      "theme": "forest",
+      "rarity": "epic",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "fo_e2",
+      "name": "幻紫靈芝叢",
+      "theme": "forest",
+      "rarity": "epic",
+      "requiredDays": 4,
+      "size": "mini_ground"
+    },
+    {
+      "id": "fo_l1",
+      "name": "螢火世界樹",
+      "theme": "forest",
+      "rarity": "legendary",
+      "requiredDays": 5,
+      "size": "giant_sacred"
+    },
+    {
+      "id": "oa_c1",
+      "name": "玉露多肉",
+      "theme": "oasis",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "mini_ground"
+    },
+    {
+      "id": "oa_c2",
+      "name": "沙漠蘆薈",
+      "theme": "oasis",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "upright_flower"
+    },
+    {
+      "id": "oa_c3",
+      "name": "團扇仙人掌",
+      "theme": "oasis",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "upright_flower"
+    },
+    {
+      "id": "oa_c4",
+      "name": "石蓮花座",
+      "theme": "oasis",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "mini_ground"
+    },
+    {
+      "id": "oa_c5",
+      "name": "沙洲蘆葦叢",
+      "theme": "oasis",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "upright_flower"
+    },
+    {
+      "id": "oa_r1",
+      "name": "金冠仙人掌",
+      "theme": "oasis",
+      "rarity": "rare",
+      "requiredDays": 2,
+      "size": "mini_ground"
+    },
+    {
+      "id": "oa_r2",
+      "name": "沙漠玫瑰木",
+      "theme": "oasis",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "bonsai_sapling"
+    },
+    {
+      "id": "oa_r3",
+      "name": "綠洲睡蓮",
+      "theme": "oasis",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "oa_r4",
+      "name": "龍血小樹",
+      "theme": "oasis",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "oa_e1",
+      "name": "綠洲椰棗樹",
+      "theme": "oasis",
+      "rarity": "epic",
+      "requiredDays": 3,
+      "size": "standard_tree"
+    },
+    {
+      "id": "oa_e2",
+      "name": "猴麵包巨木",
+      "theme": "oasis",
+      "rarity": "epic",
+      "requiredDays": 4,
+      "size": "standard_tree"
+    },
+    {
+      "id": "oa_l1",
+      "name": "海市蜃樓神木",
+      "theme": "oasis",
+      "rarity": "legendary",
+      "requiredDays": 5,
+      "size": "giant_sacred"
+    },
+    {
+      "id": "cm_c1",
+      "name": "幸運四葉草",
+      "theme": "common",
+      "rarity": "common",
+      "requiredDays": 1,
+      "size": "mini_ground"
+    },
+    {
+      "id": "cm_c2",
+      "name": "甜美草莓叢",
+      "theme": "common",
+      "rarity": "common",
+      "requiredDays": 2,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "cm_r1",
+      "name": "陽光小柑橘",
+      "theme": "common",
+      "rarity": "rare",
+      "requiredDays": 2,
+      "size": "bonsai_sapling"
+    },
+    {
+      "id": "cm_r2",
+      "name": "藍莓果樹叢",
+      "theme": "common",
+      "rarity": "rare",
+      "requiredDays": 3,
+      "size": "shrub_bush"
+    },
+    {
+      "id": "cm_e1",
+      "name": "月光銀樺樹",
+      "theme": "common",
+      "rarity": "epic",
+      "requiredDays": 4,
+      "size": "standard_tree"
+    },
+    {
+      "id": "cm_l1",
+      "name": "彩虹祈願樹",
+      "theme": "common",
+      "rarity": "legendary",
+      "requiredDays": 5,
+      "size": "giant_sacred"
+    },
+    {
+      "id": "lim_7",
+      "name": "七日初心盆栽",
+      "theme": "limited",
+      "rarity": "legendary",
+      "requiredDays": 1,
+      "milestone": 7,
+      "size": "bonsai_sapling"
+    },
+    {
+      "id": "lim_30",
+      "name": "滿月桂冠神木",
+      "theme": "limited",
+      "rarity": "legendary",
+      "requiredDays": 1,
+      "milestone": 30,
+      "size": "giant_sacred"
+    },
+    {
+      "id": "lim_100",
+      "name": "百日星河櫻",
+      "theme": "limited",
+      "rarity": "legendary",
+      "requiredDays": 1,
+      "milestone": 100,
+      "size": "giant_sacred"
+    },
+    {
+      "id": "lim_365",
+      "name": "永恆時光古松",
+      "theme": "limited",
+      "rarity": "legendary",
+      "requiredDays": 1,
+      "milestone": 365,
+      "size": "giant_sacred"
+    }
+  ],
+  "decor": [
+    { "id": "dec_bench", "name": "暖木小長椅", "theme": "common", "minSize": 5, "cost": 50, "size": "W180" },
+    { "id": "dec_mailbox", "name": "紅頂小信箱", "theme": "common", "minSize": 5, "cost": 50, "size": "H175" },
+    { "id": "dec_campfire", "name": "暖光營火堆", "theme": "common", "minSize": 5, "cost": 50, "size": "W185" },
+    { "id": "dec_telescope", "name": "星象黃銅鏡", "theme": "common", "minSize": 5, "cost": 50, "size": "H205" },
+    { "id": "dec_star_lamp", "name": "星月鍛鐵立燈", "theme": "common", "minSize": 5, "cost": 50, "size": "H220" },
+    { "id": "dec_tea_table", "name": "原木隨筆小茶桌", "theme": "common", "minSize": 5, "cost": 50, "size": "W175" },
+
+    { "id": "dec_birdbath", "name": "雕花鳥浴盆", "theme": "flowerbed", "minSize": 5, "cost": 50, "size": "H165" },
+    { "id": "dec_cart", "name": "花語手推車", "theme": "flowerbed", "minSize": 5, "cost": 50, "size": "W190" },
+    { "id": "dec_pond", "name": "竹筧流泉缽", "theme": "flowerbed", "minSize": 5, "cost": 50, "size": "W160" },
+    { "id": "dec_swing", "name": "原木花鞦韆", "theme": "flowerbed", "minSize": 5, "cost": 50, "size": "H215" },
+    { "id": "dec_arch", "name": "繁花拱門架", "theme": "flowerbed", "minSize": 6, "cost": 80, "size": "H300" },
+    { "id": "dec_windmill", "name": "荷蘭小風車", "theme": "flowerbed", "minSize": 7, "cost": 100, "size": "H285" },
+    { "id": "dec_fountain", "name": "石雕小噴泉", "theme": "flowerbed", "minSize": 8, "cost": 120, "size": "H270" },
+    { "id": "dec_gazebo", "name": "木造小涼亭", "theme": "flowerbed", "minSize": 9, "cost": 150, "size": "H295" },
+
+    { "id": "dec_lantern", "name": "青苔石燈籠", "theme": "forest", "minSize": 5, "cost": 50, "size": "H130" },
+    { "id": "dec_rock", "name": "山水景觀石", "theme": "forest", "minSize": 5, "cost": 50, "size": "W150" },
+    { "id": "dec_signpost", "name": "木質路標牌", "theme": "forest", "minSize": 5, "cost": 50, "size": "H185" },
+    { "id": "dec_well", "name": "青苔古石井", "theme": "forest", "minSize": 5, "cost": 50, "size": "H225" },
+    { "id": "dec_bridge", "name": "弧形小木橋", "theme": "forest", "minSize": 6, "cost": 80, "size": "W225" },
+    { "id": "dec_booknook", "name": "林間書報亭", "theme": "forest", "minSize": 7, "cost": 100, "size": "H195" },
+    { "id": "dec_torii", "name": "朱紅小鳥居", "theme": "forest", "minSize": 8, "cost": 120, "size": "H300" },
+    { "id": "dec_mushroomhouse", "name": "童話蘑菇屋", "theme": "forest", "minSize": 9, "cost": 150, "size": "H275" },
+
+    { "id": "dec_amphora", "name": "彩繪陶水壺群", "theme": "oasis", "minSize": 5, "cost": 50, "size": "W175" },
+    { "id": "dec_tea_rug", "name": "織錦茗茶毯", "theme": "oasis", "minSize": 5, "cost": 50, "size": "W205" },
+    { "id": "dec_parasol", "name": "流蘇遮陽傘座", "theme": "oasis", "minSize": 5, "cost": 50, "size": "H225" },
+    { "id": "dec_sundial", "name": "古銅羅盤日晷台", "theme": "oasis", "minSize": 5, "cost": 50, "size": "H195" },
+    { "id": "dec_sand_arch", "name": "赤陶砂岩拱門", "theme": "oasis", "minSize": 6, "cost": 80, "size": "H285" },
+    { "id": "dec_sand_fountain", "name": "砂岩流泉柱", "theme": "oasis", "minSize": 7, "cost": 100, "size": "H250" },
+    { "id": "dec_tent", "name": "星塵沙丘帳", "theme": "oasis", "minSize": 8, "cost": 120, "size": "W255" },
+    { "id": "dec_oasis_shrine", "name": "砂岩庇蔭水龕", "theme": "oasis", "minSize": 9, "cost": 150, "size": "H285" }
+  ],
+  "bgThemes": [
+    {
+      "id": "morning",
+      "name": "晴空白雲",
+      "cost": 0,
+      "desc": "高斯常態分佈高度與負反饋生成，近景雲朵緩緩掠過花園島上方。"
+    },
+    {
+      "id": "sunset",
+      "name": "黃昏暮霞",
+      "cost": 50,
+      "desc": "吉卜力金邊晚霞、暖光暮日呼吸與深邃漸層天幕。"
+    },
+    {
+      "id": "night",
+      "name": "靜謐星河",
+      "cost": 60,
+      "desc": "漫天璀璨鑽石星芒，向左下方劃落的 -48° 耀眼流星雨與深邃星河。"
+    },
+    {
+      "id": "rain",
+      "name": "雨後彩虹",
+      "cost": 80,
+      "desc": "琳大花風格夢幻柔焦彩虹弧、雲隙斜光束與微風舒緩細雨。"
+    },
+    {
+      "id": "bubbles",
+      "name": "夢幻泡泡",
+      "cost": 80,
+      "desc": "立體肥皂泡晶球、細緻彩色薄膜干涉、雙重亮白新月反光與隨風微擺。"
+    },
+    {
+      "id": "snow",
+      "name": "北地雪景",
+      "cost": 80,
+      "desc": "近乎純白的北地銀霧雪天，細密白雪與六角結晶雪花隨微風緩緩飄落。"
+    }
+  ]
+}

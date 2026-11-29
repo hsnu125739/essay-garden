@@ -1,11 +1,12 @@
 // 隨筆花園（Essay Garden）：Google Apps Script 權威後端（V8 + Sheets API v4）
-// 對齊 database-spec.md & verification-spec.md（24 個 Action、14 個標準錯誤碼）
+// 對齊 docs/architecture.md（24 個 Action、14 個標準錯誤碼）
 
 const SPREADSHEET_ID = '1UBt7fuHru0fJv1QLStpvaIr2YxIg2vO9sM8yrd-cTAE';
 const BACKUP_FOLDER_NAME = '隨筆花園-自動備份';
 const MAX_ESSAY_CELL_CHARS = 49000;
 const PASSWORD_ROUNDS = 400;
 
+// <SYNC:GAME_CONFIG:START>
 const GAME_CONFIG = {
   dayBoundaryHour: 4,
   minWords: 10,
@@ -24,14 +25,11 @@ const GAME_CONFIG = {
   regionSize: { personal: 5, group: 6 },
   expansionCosts: [100, 250, 500, 800],
   groupGrowthMultiplier: { '1': 1, '2': 1.5, '3': 2, '4': 2.5, '5': 3 },
-  maxGroupMembers: 5,
-  beauty: {
-    rarityWeight: { common: 1, rare: 2, epic: 4, legendary: 8 },
-    decorDivisor: 10,
-    witheredPenalty: 2
-  }
+  maxGroupMembers: 5
 };
+// <SYNC:GAME_CONFIG:END>
 
+// <SYNC:CATALOG:START>
 const CATALOG = {
   themes: {
     flowerbed: { id: 'flowerbed', name: '春櫻花圃' },
@@ -91,12 +89,36 @@ const CATALOG = {
     return obj;
   }),
   decor: [
-    { id: 'dec_lantern', name: '青苔石燈籠', cost: 30 },
-    { id: 'dec_bench', name: '暖木小長椅', cost: 50 },
-    { id: 'dec_pond', name: '竹筧流泉缽', cost: 80 },
-    { id: 'dec_rock', name: '山水景觀石', cost: 40 },
-    { id: 'dec_torii', name: '朱紅小鳥居', cost: 120 },
-    { id: 'dec_arch', name: '繁花拱門架', cost: 200 }
+    { id: 'dec_bench', name: '暖木小長椅', theme: 'common', minSize: 5, cost: 50 },
+    { id: 'dec_mailbox', name: '紅頂小信箱', theme: 'common', minSize: 5, cost: 50 },
+    { id: 'dec_campfire', name: '暖光營火堆', theme: 'common', minSize: 5, cost: 50 },
+    { id: 'dec_telescope', name: '星象黃銅鏡', theme: 'common', minSize: 5, cost: 50 },
+    { id: 'dec_star_lamp', name: '星月鍛鐵立燈', theme: 'common', minSize: 5, cost: 50 },
+    { id: 'dec_tea_table', name: '原木隨筆小茶桌', theme: 'common', minSize: 5, cost: 50 },
+    { id: 'dec_birdbath', name: '雕花鳥浴盆', theme: 'flowerbed', minSize: 5, cost: 50 },
+    { id: 'dec_cart', name: '花語手推車', theme: 'flowerbed', minSize: 5, cost: 50 },
+    { id: 'dec_pond', name: '竹筧流泉缽', theme: 'flowerbed', minSize: 5, cost: 50 },
+    { id: 'dec_swing', name: '原木花鞦韆', theme: 'flowerbed', minSize: 5, cost: 50 },
+    { id: 'dec_arch', name: '繁花拱門架', theme: 'flowerbed', minSize: 6, cost: 80 },
+    { id: 'dec_windmill', name: '荷蘭小風車', theme: 'flowerbed', minSize: 7, cost: 100 },
+    { id: 'dec_fountain', name: '石雕小噴泉', theme: 'flowerbed', minSize: 8, cost: 120 },
+    { id: 'dec_gazebo', name: '木造小涼亭', theme: 'flowerbed', minSize: 9, cost: 150 },
+    { id: 'dec_lantern', name: '青苔石燈籠', theme: 'forest', minSize: 5, cost: 50 },
+    { id: 'dec_rock', name: '山水景觀石', theme: 'forest', minSize: 5, cost: 50 },
+    { id: 'dec_signpost', name: '木質路標牌', theme: 'forest', minSize: 5, cost: 50 },
+    { id: 'dec_well', name: '青苔古石井', theme: 'forest', minSize: 5, cost: 50 },
+    { id: 'dec_bridge', name: '弧形小木橋', theme: 'forest', minSize: 6, cost: 80 },
+    { id: 'dec_booknook', name: '林間書報亭', theme: 'forest', minSize: 7, cost: 100 },
+    { id: 'dec_torii', name: '朱紅小鳥居', theme: 'forest', minSize: 8, cost: 120 },
+    { id: 'dec_mushroomhouse', name: '童話蘑菇屋', theme: 'forest', minSize: 9, cost: 150 },
+    { id: 'dec_amphora', name: '彩繪陶水壺群', theme: 'oasis', minSize: 5, cost: 50 },
+    { id: 'dec_tea_rug', name: '織錦茗茶毯', theme: 'oasis', minSize: 5, cost: 50 },
+    { id: 'dec_parasol', name: '流蘇遮陽傘座', theme: 'oasis', minSize: 5, cost: 50 },
+    { id: 'dec_sundial', name: '古銅羅盤日晷台', theme: 'oasis', minSize: 5, cost: 50 },
+    { id: 'dec_sand_arch', name: '赤陶砂岩拱門', theme: 'oasis', minSize: 6, cost: 80 },
+    { id: 'dec_sand_fountain', name: '砂岩流泉柱', theme: 'oasis', minSize: 7, cost: 100 },
+    { id: 'dec_tent', name: '星塵沙丘帳', theme: 'oasis', minSize: 8, cost: 120 },
+    { id: 'dec_oasis_shrine', name: '砂岩庇蔭水龕', theme: 'oasis', minSize: 9, cost: 150 }
   ],
   bgThemes: [
     { id: 'morning', name: '晴空白雲', cost: 0 },
@@ -107,12 +129,13 @@ const CATALOG = {
     { id: 'snow', name: '北地雪景', cost: 80 }
   ]
 };
+// <SYNC:CATALOG:END>
 
 const SPECIES_MAP = Object.fromEntries(CATALOG.species.map(function (s) { return [s.id, s]; }));
 const DECOR_MAP = Object.fromEntries(CATALOG.decor.map(function (d) { return [d.id, d]; }));
 const BG_THEME_MAP = Object.fromEntries(CATALOG.bgThemes.map(function (b) { return [b.id, b]; }));
 
-const VALID_THEMES = { flowerbed: true, forest: true, oasis: true };
+const VALID_THEMES = Object.fromEntries(Object.keys(CATALOG.themes).map(function (k) { return [k, true]; }));
 const VALID_CARD_STYLES = {
   card1: true, card2: true, card3: true, card4: true, card5: true, card6: true, card7: true
 };
@@ -417,30 +440,22 @@ function evaluatePlantState(plant, daysMap, todayKey, gardenType) {
   };
 }
 
-function calculateBeauty(plantsWithState, decorList, catalog, config) {
-  var spMap = catalog === CATALOG ? SPECIES_MAP : Object.fromEntries(catalog.species.map(function (s) { return [s.id, s]; }));
-  var dcMap = catalog === CATALOG ? DECOR_MAP : Object.fromEntries(catalog.decor.map(function (d) { return [d.id, d]; }));
-  var score = 0;
-
-  for (var i = 0; i < plantsWithState.length; i++) {
-    var p = plantsWithState[i];
-    if (p.evalState.stage === 'grown') {
-      var sp = spMap[p.speciesId];
-      var rarity = p.limited ? 'legendary' : ((sp && sp.rarity) || 'common');
-      score += (config.beauty.rarityWeight[rarity] || 1) * 3;
-    } else if (p.evalState.stage === 'dead') {
-      score -= config.beauty.witheredPenalty;
-    }
+function getDecorAvailability(item, garden, themes) {
+  if (!item || !garden) return { unlocked: false, reason: '找不到裝飾或島嶼資料' };
+  if (item.theme !== 'common' && item.theme !== garden.theme) {
+    var themeName = (themes && themes[item.theme] && themes[item.theme].name) || item.theme;
+    return { unlocked: false, reason: '僅限「' + themeName + '」使用' };
   }
-  for (var j = 0; j < decorList.length; j++) {
-    var item = dcMap[decorList[j].itemId];
-    if (item) score += Math.floor(item.cost / config.beauty.decorDivisor);
+  var curSize = Number(garden.size) || 5;
+  var reqSize = Number(item.minSize) || 5;
+  if (curSize < reqSize) {
+    return { unlocked: false, reason: '需擴建至 ' + reqSize + '×' + reqSize + ' 解鎖' };
   }
-  return score;
+  return { unlocked: true, reason: '' };
 }
 
 function resolveGroupThemeVote(gardenId, monthKey, votesMap, allThemes) {
-  var themes = allThemes || ['flowerbed', 'forest', 'oasis'];
+  var themes = allThemes || Object.keys(CATALOG.themes);
   var counts = {};
   for (var i = 0; i < themes.length; i++) counts[themes[i]] = 0;
   var vals = Object.values(votesMap || {});
@@ -2077,24 +2092,69 @@ function handleSetReaction(payload, ctx) {
 
 function handleMakeUpYesterday(payload, ctx) {
   var user = ctx.user;
-  var group = user.activeGroupId ? ctx.tables.groupById[user.activeGroupId] : null;
-  var tz = group ? group.timezone : user.timezone;
+  var target = getActiveTargetGarden(ctx.tables, user);
+  var group = target.group;
   var now = ENV.nowMs();
-  var todayKey = getGameDayKey(now, tz, GAME_CONFIG.dayBoundaryHour);
+  var todayKey = target.todayKey;
   var yesterdayKey = addDays(todayKey, -1);
 
   if (user.makeupDays.includes(yesterdayKey)) {
-    throw appError('VALIDATION_ERROR', '昨天已補簽過');
+    throw appError('VALIDATION_ERROR', '昨天已補寫過');
   }
 
   var essayIndex = loadEssaysIndex();
   var cell = readSingleEssayCell(essayIndex, yesterdayKey, user.uid);
   if (cell.list.length > 0) {
-    throw appError('VALIDATION_ERROR', '昨天已有隨筆紀錄，無須補簽');
+    throw appError('VALIDATION_ERROR', '昨天已有隨筆紀錄，無須補寫');
   }
   if (user.energy < GAME_CONFIG.makeUpCost) {
     throw appError('INSUFFICIENT_ENERGY', '能量不足（需 ' + GAME_CONFIG.makeUpCost + ' 能量）');
   }
+
+  var content = payload && typeof payload.content === 'string' ? payload.content : '';
+  var wordCount = countEssayWords(content);
+  if (wordCount < GAME_CONFIG.minWords) {
+    throw appError('VALIDATION_ERROR', '字數需至少 ' + GAME_CONFIG.minWords + ' 字（目前 ' + wordCount + ' 字）');
+  }
+
+  var cardStyle = payload && payload.cardStyle ? String(payload.cardStyle).trim() : null;
+  if (cardStyle && !VALID_CARD_STYLES[cardStyle]) {
+    throw appError('VALIDATION_ERROR', '無效的便條紙款式');
+  }
+
+  var ownerType = group ? 'group' : 'personal';
+  var ownerId = group ? group.groupId : user.uid;
+  var yesterdayMonth = yesterdayKey.slice(0, 7);
+  var targetGardenId = target.garden ? target.garden.gardenId : '';
+  for (var gi = 0; gi < ctx.tables.gardens.length; gi++) {
+    var gd = ctx.tables.gardens[gi];
+    if (gd.ownerType === ownerType && gd.ownerId === ownerId && gd.month === yesterdayMonth && gd.status !== 'snapshot') {
+      targetGardenId = gd.gardenId;
+      break;
+    }
+  }
+
+  var isPrivate = (payload && payload.isPrivate !== undefined && payload.isPrivate !== null)
+    ? Boolean(payload.isPrivate)
+    : !group;
+
+  var rawEssay = {
+    id: 'e_' + yesterdayKey.replace(/-/g, '') + '_' + now + '_' + randId4(),
+    gardenId: targetGardenId,
+    groupId: group ? group.groupId : '',
+    content: content,
+    wordCount: wordCount,
+    private: isPrivate,
+    cardStyle: cardStyle,
+    reward: null,
+    reactions: {},
+    createdAt: now,
+    updatedAt: now
+  };
+
+  var updatedDayList = cell.list.concat([rawEssay]);
+  // 先寫隨筆儲存格（內含 49,000 字元上限檢查，超限時不扣能量）
+  writeEssayCell(essayIndex, yesterdayKey, user.uid, updatedDayList);
 
   user.energy -= GAME_CONFIG.makeUpCost;
   user.makeupDays.push(yesterdayKey);
@@ -2108,6 +2168,7 @@ function handleMakeUpYesterday(payload, ctx) {
   user.streakLastDay = repaired.lastDay || '';
   user.streakPrevCount = repaired.prevCount || 0;
   user.streakPrevLastDay = repaired.prevLastDay || '';
+  if (cardStyle) user.lastCardStyle = cardStyle;
   user.updatedAt = now;
 
   var mutatedGroups = [];
@@ -2118,7 +2179,23 @@ function handleMakeUpYesterday(payload, ctx) {
   }
   commitMutations({ users: [user], groups: mutatedGroups });
 
-  return { user: toUserDto(user), streak: toUserDto(user).streak, yesterdayKey: yesterdayKey };
+  var yMatrix = {};
+  if (group) {
+    var queryUids = Array.from(new Set([user.uid].concat(group.memberUids, group.formerMemberUids)));
+    yMatrix = fetchEssaysMatrixSlice(essayIndex, queryUids, function (dk) { return dk === yesterdayKey; });
+  }
+  yMatrix[user.uid] = Object.assign({}, yMatrix[user.uid] || {}, { [yesterdayKey]: updatedDayList });
+  var days = computeUserAndGroupDays(user, group, yMatrix);
+
+  var userDto = toUserDto(user);
+  return {
+    essay: buildEssayDto(rawEssay, user.uid, yesterdayKey, ctx.tables.userByUid),
+    user: userDto,
+    streak: userDto.streak,
+    yesterdayKey: yesterdayKey,
+    userDaysDay: days.userDays[yesterdayKey],
+    groupDaysDay: group ? days.groupDays[yesterdayKey] : null
+  };
 }
 
 function handlePlantSeed(payload, ctx) {
@@ -2224,6 +2301,8 @@ function handleBuyAndPlaceDecor(payload, ctx) {
   var coords = assertValidCoords(garden, payload && payload.x, payload && payload.y);
   var item = DECOR_MAP[itemId];
   if (!item) throw appError('NOT_FOUND', '找不到該裝飾商品');
+  var avail = getDecorAvailability(item, garden, CATALOG.themes);
+  if (!avail.unlocked) throw appError('VALIDATION_ERROR', avail.reason);
   if (ctx.user.energy < item.cost) {
     throw appError('INSUFFICIENT_ENERGY', '能量不足（需要 ' + item.cost + ' 能量）');
   }
@@ -2784,7 +2863,7 @@ if (typeof module !== 'undefined' && module.exports) {
     calcRequiredDays: calcRequiredDays,
     calcPlantLevel: calcPlantLevel,
     evaluatePlantState: evaluatePlantState,
-    calculateBeauty: calculateBeauty,
+    getDecorAvailability: getDecorAvailability,
     resolveGroupThemeVote: resolveGroupThemeVote,
     canRescuePlantByMakeUp: canRescuePlantByMakeUp,
     isCellOccupied: isCellOccupied
