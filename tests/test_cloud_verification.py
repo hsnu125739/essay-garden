@@ -48,6 +48,7 @@ HEADERS = {
         "created_at",
         "updated_at",
         "bg_themes_json",
+        "backpack_json",
     ],
     "groups": [
         "group_id",
@@ -514,7 +515,7 @@ eq(
   fileCat.bgThemes.map(({ id, name, cost }) => ({ id, name, cost })),
   'bgThemes mismatch'
 );
-eq(gas.HEADERS.users.length, 22, 'users must have 22 cols');
+eq(gas.HEADERS.users.length, 23, 'users must have 23 cols');
 eq(gas.HEADERS.groups.length, 13, 'groups must have 13 cols');
 eq(gas.HEADERS.gardens.length, 12, 'gardens must have 12 cols');
 
@@ -617,6 +618,49 @@ for (const [target, x, y, ignore] of [
   [occSampleGarden.items, 4, 4, null]
 ]) {
   eq(gas.isCellOccupied(target, x, y, ignore), eng.isCellOccupied(target, x, y, ignore), `isCellOccupied(${x},${y},${ignore})`);
+}
+for (const [theme, size, x, y] of [
+  ['flowerbed', 9, 1, 2],
+  ['flowerbed', 9, 2, 3],
+  ['flowerbed', 8, 1, 2],
+  ['forest', 5, 4, 4],
+  ['forest', 8, 7, 7],
+  ['forest', 8, 0, 5],
+  ['forest', 9, 0, 5],
+  ['oasis', 7, 6, 0],
+  ['oasis', 6, 6, 0],
+  ['oasis', 8, 4, 2],
+  ['oasis', 9, 5, 5],
+  ['oasis', 9, 0, 0]
+]) {
+  const reg = { theme, size };
+  eq(gas.isCellForbidden(reg, x, y, fileCfg), eng.isCellForbidden(reg, x, y, fileCfg), `isCellForbidden(${theme},${size},${x},${y})`);
+}
+for (const [pl, ev, reg, uid] of [
+  [{ plantedBy: 'u1' }, { stage: 'grown' }, { id: 'g1', status: 'active' }, 'u1'],
+  [{ plantedBy: 'u1' }, { stage: 'growing' }, { id: 'g1', status: 'active' }, 'u1'],
+  [{ plantedBy: 'u2' }, { stage: 'grown' }, { id: 'g1', status: 'archived' }, 'u1'],
+  [{ plantedBy: 'u1' }, { stage: 'grown' }, { id: 'g1', status: 'archived' }, 'u1'],
+  [{ plantedBy: 'u1' }, { stage: 'grown' }, { id: 'g1', status: 'snapshot' }, 'u1']
+]) {
+  eq(gas.canStorePlant(pl, ev, reg, uid), eng.canStorePlant(pl, ev, reg, uid), `canStorePlant(${ev.stage},${reg.status})`);
+}
+for (const [sp, reg] of [
+  [{ originGardenId: 'g1', month: '2026-11' }, { id: 'g1', month: '2026-11', status: 'active' }],
+  [{ originGardenId: 'g1', month: '2026-11' }, { id: 'g1', month: '2026-11', status: 'archived' }],
+  [{ originGardenId: 'g1', month: '2026-11' }, { id: 'g2', month: '2026-11', status: 'active' }],
+  [{ originGardenId: 'g1', month: '2026-11' }, { id: 'g1', month: '2026-12', status: 'active' }],
+  [{ originGardenId: 'g1', month: '2026-11' }, { id: 'g1', month: '2026-11', status: 'snapshot' }]
+]) {
+  eq(gas.canPlaceStoredPlant(sp, reg), eng.canPlaceStoredPlant(sp, reg), `canPlaceStoredPlant(${reg.id},${reg.month},${reg.status})`);
+}
+for (const [dec, reg, curM, uid] of [
+  [{ placedBy: 'u1' }, { status: 'active', month: '2026-11' }, '2026-11', 'u1'],
+  [{ placedBy: 'u1' }, { status: 'archived', month: '2026-11' }, '2026-11', 'u1'],
+  [{ placedBy: 'u1' }, { status: 'active', month: '2026-10' }, '2026-11', 'u1'],
+  [{ placedBy: 'u2' }, { status: 'active', month: '2026-11' }, '2026-11', 'u1']
+]) {
+  eq(gas.canStoreDecor(dec, reg, curM, uid), eng.canStoreDecor(dec, reg, curM, uid), `canStoreDecor(${reg.status},${reg.month})`);
 }
 console.log('[TC-S05] PASSED');
 
@@ -915,6 +959,19 @@ mock.setNowMs(Date.UTC(2027, 0, 2, 6, 0, 0)); // 2027-01-02
 const newPer = ok('startNewMonthGarden', tokA, { theme: 'forest' });
 eq(newPer.garden.month, '2027-01', 'personal startNewMonthGarden');
 
+// Forbidden placement in GAS L2: forest 5x5 (4,4) rejected for plant/decor/move; pre-existing item on 8x8 (0,5) remains movable OUT after expanding to 9x9
+uRowA[7] = 2000;
+uRowA[13] = JSON.stringify({ fb_c1: 3 });
+fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: 'fb_c1', x: 4, y: 4 }, 'VALIDATION_ERROR');
+fail('buyAndPlaceDecor', tokA, { gardenId: newPer.garden.gardenId, itemId: 'dec_bench', x: 4, y: 4 }, 'VALIDATION_ERROR');
+const okForestPlant = ok('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: 'fb_c1', x: 0, y: 0 });
+fail('moveGridItem', tokA, { gardenId: newPer.garden.gardenId, kind: 'plant', itemId: okForestPlant.plant.id, newX: 4, newY: 4 }, 'VALIDATION_ERROR');
+for (let s = 6; s <= 8; s++) ok('expandGarden', tokA, { gardenId: newPer.garden.gardenId });
+ok('moveGridItem', tokA, { gardenId: newPer.garden.gardenId, kind: 'plant', itemId: okForestPlant.plant.id, newX: 0, newY: 5 });
+ok('expandGarden', tokA, { gardenId: newPer.garden.gardenId }); // now 9x9: (0,5) is newly forbidden
+fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: 'fb_c1', x: 8, y: 8 }, 'VALIDATION_ERROR');
+ok('moveGridItem', tokA, { gardenId: newPer.garden.gardenId, kind: 'plant', itemId: okForestPlant.plant.id, newX: 0, newY: 4 }); // moving OUT allowed
+
 // (12) Extra L2 boundary & domain coverage: strict int, seedBagCap=30, lim_7 streak, rejoin formerMember, dual-tz, >100 row flush
 fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: Object.keys(ok('bootstrap', tokA, {}).user.seeds)[0], x: null, y: 0 }, 'OUT_OF_BOUNDS');
 fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: Object.keys(ok('bootstrap', tokA, {}).user.seeds)[0], x: '', y: false }, 'OUT_OF_BOUNDS');
@@ -1056,6 +1113,45 @@ eq(swMorning.activeBgTheme, 'morning', 'switched to morning');
 const bootBgAfter = ok('bootstrap', uBg.sessionToken, {});
 eq(bootBgAfter.user.unlockedBgThemes, ['morning', 'sunset'], 'bootstrap keeps unlockedBgThemes');
 eq(bootBgAfter.user.activeBgTheme, 'morning', 'bootstrap keeps activeBgTheme');
+
+// (17) 背包進化（植物收回／限同月原島擺放、裝飾當月可收回／非當月僅移除或免費擺放、col 23 持久化）
+mock.setNowMs(Date.UTC(2026, 10, 10, 6, 0, 0)); // 2026-11-10
+const uBp = ok('auth', '', { username: 'u_test_bp', password: 'pw12', timezone: 'Asia/Taipei' });
+const uBpRow = mock.sheets.users.rows.find((r) => r[0] === 'u_test_bp');
+uBpRow[7] = 500;
+uBpRow[13] = JSON.stringify({ fb_c1: 2 });
+uBpRow[14] = JSON.stringify({ lim_7: 1 });
+const gNov = ok('bootstrap', uBp.sessionToken, {}).gardens[0];
+const bpGrowing = ok('plantSeed', uBp.sessionToken, { gardenId: gNov.gardenId, speciesId: 'fb_c1', x: 0, y: 0 });
+fail('storePlant', uBp.sessionToken, { gardenId: gNov.gardenId, plantId: bpGrowing.plant.id }, 'VALIDATION_ERROR');
+const bpLim = ok('plantSeed', uBp.sessionToken, { gardenId: gNov.gardenId, speciesId: 'lim_7', x: 0, y: 1, isLimited: true });
+ok('flipGridItem', uBp.sessionToken, { gardenId: gNov.gardenId, kind: 'plant', itemId: bpLim.plant.id, flipped: true });
+const stPlantRes = ok('storePlant', uBp.sessionToken, { gardenId: gNov.gardenId, plantId: bpLim.plant.id });
+eq(stPlantRes.backpack.plants[bpLim.plant.id].month, '2026-11', 'stored plant records month');
+eq(stPlantRes.backpack.plants[bpLim.plant.id].originGardenId, gNov.gardenId, 'stored plant records originGardenId');
+eq(JSON.parse(uBpRow[22]).plants[bpLim.plant.id].flipped, true, 'col 23 persisted stored plant with flipped');
+
+const dCur = ok('buyAndPlaceDecor', uBp.sessionToken, { gardenId: gNov.gardenId, itemId: 'dec_bench', x: 1, y: 0 });
+const stDecorRes = ok('storeDecor', uBp.sessionToken, { gardenId: gNov.gardenId, decorId: dCur.decor.id });
+eq(stDecorRes.backpack.decor.dec_bench, 1, 'stored current-month decor into backpack');
+
+// 跨月到 2026-12，gNov 變成 archived；建團體或開新月島產生同月/異月不同島嶼驗證不跨島
+mock.setNowMs(Date.UTC(2026, 11, 5, 6, 0, 0)); // 2026-12-05
+const gDec = ok('startNewMonthGarden', uBp.sessionToken, { theme: 'forest' }).garden;
+fail('placeStoredPlant', uBp.sessionToken, { gardenId: gDec.gardenId, plantId: bpLim.plant.id, x: 2, y: 2 }, 'VALIDATION_ERROR');
+ok('placeStoredPlant', uBp.sessionToken, { gardenId: gNov.gardenId, plantId: bpLim.plant.id, x: 2, y: 2 });
+const plNovDecor = ok('placeStoredDecor', uBp.sessionToken, { gardenId: gNov.gardenId, itemId: 'dec_bench', x: 3, y: 3 });
+eq(uBpRow[7], 450, 'placeStoredDecor is free (only initial buy cost 50 deducted)');
+fail('storeDecor', uBp.sessionToken, { gardenId: gNov.gardenId, decorId: plNovDecor.decor.id }, 'VALIDATION_ERROR');
+ok('removeDecor', uBp.sessionToken, { gardenId: gNov.gardenId, decorId: plNovDecor.decor.id });
+
+// 驗證同月份不同島（個人 12 月 vs 團體 12 月）植物不可跨島
+const grpDec = ok('createGroup', uBp.sessionToken, { name: '同月不跨島測試團', theme: 'flowerbed' }).garden;
+uBpRow[14] = JSON.stringify({ lim_30: 1 });
+const gDecLim = ok('plantSeed', uBp.sessionToken, { gardenId: grpDec.gardenId, speciesId: 'lim_30', x: 1, y: 1, isLimited: true });
+ok('storePlant', uBp.sessionToken, { gardenId: grpDec.gardenId, plantId: gDecLim.plant.id });
+fail('placeStoredPlant', uBp.sessionToken, { gardenId: gDec.gardenId, plantId: gDecLim.plant.id, x: 1, y: 1 }, 'VALIDATION_ERROR');
+
 assert.equal(mock.isLocked(), false, 'script lock released at end');
 
 console.log('M2_L2_ENGINE_PARITY_AND_24_ACTIONS_SIMULATION_PASSED');
@@ -1311,6 +1407,24 @@ eq(activeG.regions[activeRid].decor[d1.id].flipped, true, 'optimistic flipGridIt
 
 await storeA.removeDecor(activeG.id, activeRid, d1.id);
 assert.equal(activeG.regions[activeRid].decor[d1.id], undefined, 'decor removed');
+
+// CloudGardenStore 背包進化（植物與裝飾收回、擺回驗證）
+uRowA[14] = JSON.stringify({ lim_7: 1 });
+await storeA.syncBootstrap();
+const bpGarden = storeA.currentGarden();
+const bpRid = bpGarden.activeRegionId;
+const limGrown = await storeA.plantSeed('lim_7', 0, 2, true);
+await storeA.storePlant(bpGarden.id, bpRid, limGrown.id);
+eq(storeA.currentUser().backpack.plants[limGrown.id].originGardenId, bpRid, 'CloudGardenStore stored plant keeps originGardenId');
+await storeA.placeStoredPlant(bpGarden.id, bpRid, limGrown.id, 0, 3);
+eq(storeA.currentGarden().regions[bpRid].plants[limGrown.id].x, 0, 'CloudGardenStore restored stored plant to (0,3)');
+
+const dCurCloud = await storeA.buyAndPlaceDecor(bpGarden.id, bpRid, 'dec_bench', 2, 0);
+await storeA.storeDecor(bpGarden.id, bpRid, dCurCloud.id);
+eq(storeA.currentUser().backpack.decor.dec_bench, 1, 'CloudGardenStore stored decor into backpack');
+const dRestoredCloud = await storeA.placeStoredDecor(bpGarden.id, bpRid, 'dec_bench', 2, 1);
+eq(storeA.currentGarden().regions[bpRid].decor[dRestoredCloud.id].x, 2, 'CloudGardenStore placed stored decor free');
+await storeA.removeDecor(bpGarden.id, bpRid, dRestoredCloud.id);
 
 const gain = await storeA.decomposeSeed('fb_r1', 1);
 eq(gain, 5, 'rare seed decomposed for 5 energy');

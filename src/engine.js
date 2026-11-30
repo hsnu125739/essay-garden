@@ -366,6 +366,58 @@ export function isCellOccupied(itemsOrRegion, x, y, ignoreItemId = null) {
   return Object.values(src.plants || {}).some(matches) || Object.values(src.decor || {}).some(matches);
 }
 
+// 15. 檢查格子 (x, y) 是否在禁止擺放設定中（依島嶼主題與尺寸判定）
+export function isCellForbidden(region, x, y, config) {
+  const list = config?.forbiddenCells?.[region?.theme]?.[String(region?.size)];
+  if (!Array.isArray(list) || list.length === 0) return false;
+  const nx = Number(x);
+  const ny = Number(y);
+  return list.some(pair => pair[0] === nx && pair[1] === ny);
+}
+
+// 16. 正規化背包資料結構（{ plants: {}, decor: {} }）
+export function normalizeBackpack(raw) {
+  const plants = {};
+  if (raw?.plants && typeof raw.plants === 'object' && !Array.isArray(raw.plants)) {
+    for (const [id, p] of Object.entries(raw.plants)) {
+      if (p && typeof p === 'object' && p.speciesId) {
+        plants[id] = { ...p, id: p.id || id };
+      }
+    }
+  }
+  const decor = {};
+  if (raw?.decor && typeof raw.decor === 'object' && !Array.isArray(raw.decor)) {
+    for (const [itemId, cnt] of Object.entries(raw.decor)) {
+      const n = Number(cnt);
+      if (itemId && Number.isFinite(n) && n > 0) decor[itemId] = Math.floor(n);
+    }
+  }
+  return { plants, decor };
+}
+
+// 17. 判定島上植物是否可收回背包（非快照、種植者本人、且已完全長成）
+export function canStorePlant(plant, evalState, region, uid) {
+  if (!plant || !evalState || !region || !uid) return false;
+  if (region.status === 'snapshot') return false;
+  if (plant.plantedBy !== uid) return false;
+  return evalState.stage === 'grown';
+}
+
+// 18. 判定背包內植物是否可擺放至目標島嶼（非快照、限同月份且同一座原島嶼，不可跨島）
+export function canPlaceStoredPlant(storedPlant, region) {
+  if (!storedPlant || !region) return false;
+  if (region.status === 'snapshot') return false;
+  const regionId = region.id || region.gardenId;
+  return Boolean(regionId && storedPlant.originGardenId === regionId && storedPlant.month === region.month);
+}
+
+// 19. 判定島上裝飾是否可收回背包（僅當月經營中島嶼且為擺放者本人）
+export function canStoreDecor(decor, region, currentMonth, uid) {
+  if (!decor || !region || !uid) return false;
+  if (region.status !== 'active' || region.month !== currentMonth) return false;
+  return decor.placedBy === uid;
+}
+
 // 15. 計算頂部優先提示條（順序：團體換月投票 -> 枯萎搶救 -> 昨天斷簽／剛死植物補寫）
 export function computePriorityBanner({ garden, user, evalActive, todayKey, config } = {}) {
   if (!garden || !user || !evalActive) return null;

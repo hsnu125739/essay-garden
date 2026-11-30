@@ -8,11 +8,16 @@ import {
   canMakeUpYesterday,
   canRescuePlantByMakeUp,
   isCellOccupied,
+  isCellForbidden,
+  normalizeBackpack,
+  canStorePlant,
+  canPlaceStoredPlant,
+  canStoreDecor,
   getDecorAvailability,
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions
-} from './engine.js?v=20261130c';
+} from './engine.js?v=20261130d';
 import {
   createMemoryStorage,
   DEMO_ESSAY_ID,
@@ -22,8 +27,8 @@ import {
   applyDemoEssayReaction,
   readPreferredCardStyle,
   writePreferredCardStyle
-} from './store.js?v=20261130c';
-import { CloudClient } from './cloud-client.js?v=20261130c';
+} from './store.js?v=20261130d';
+import { CloudClient } from './cloud-client.js?v=20261130d';
 
 export { CARD_STYLE_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
@@ -169,6 +174,7 @@ export class CloudGardenStore {
         parsed.users[parsed.currentUserId] &&
         parsed.gardens
       ) {
+        parsed.users[parsed.currentUserId].backpack = normalizeBackpack(parsed.users[parsed.currentUserId].backpack);
         return parsed;
       }
     } catch (_err) {
@@ -208,6 +214,7 @@ export class CloudGardenStore {
           energy: 65,
           seeds: {},
           limitedSeeds: {},
+          backpack: { plants: {}, decor: {} },
           pity: 0,
           streak: { count: 0, lastDay: null, prevCount: 0, prevLastDay: null },
           milestones: [],
@@ -508,6 +515,7 @@ export class CloudGardenStore {
           energy: Number(userDto.energy || 0),
           seeds: { ...(userDto.seeds || {}) },
           limitedSeeds: { ...(userDto.limitedSeeds || {}) },
+          backpack: normalizeBackpack(userDto.backpack),
           pity: Number(userDto.pity || 0),
           streak: {
             count: Number(userDto.streak?.count || 0),
@@ -565,6 +573,7 @@ export class CloudGardenStore {
     user.pity = Number(userDto.pity ?? user.pity);
     if (userDto.seeds) user.seeds = { ...userDto.seeds };
     if (userDto.limitedSeeds) user.limitedSeeds = { ...userDto.limitedSeeds };
+    if (userDto.backpack) user.backpack = normalizeBackpack(userDto.backpack);
     if (userDto.streak) {
       user.streak = {
         count: Number(userDto.streak.count || 0),
@@ -700,6 +709,10 @@ export class CloudGardenStore {
 
   isCellOccupied(region, x, y, ignoreItemId = null) {
     return isCellOccupied(region, x, y, ignoreItemId);
+  }
+
+  isCellForbidden(region, x, y) {
+    return isCellForbidden(region, x, y, this.config);
   }
 
   getOrderedRegionsList() {
@@ -1020,6 +1033,7 @@ export class CloudGardenStore {
   async plantSeed(speciesId, x, y, isLimited = false) {
     const garden = this.currentGarden();
     const region = garden.regions[garden.activeRegionId];
+    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
     const res = await this.client.request('plantSeed', {
       gardenId: region.id,
       speciesId,
@@ -1047,6 +1061,7 @@ export class CloudGardenStore {
 
   async buyAndPlaceDecor(gardenId, regionId, itemId, x, y) {
     const { region } = this._resolveRegionTarget(gardenId, regionId);
+    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
     const item = this.decorMap[itemId];
     if (!item) throw new Error('找不到該裝飾商品');
     const avail = getDecorAvailability(item, region, this.catalog.themes);
@@ -1073,8 +1088,105 @@ export class CloudGardenStore {
     this.notify();
   }
 
+  async storePlant(gardenId, regionId, plantId) {
+    const uid = this.state.currentUserId;
+    const evalData = this.getEvaluatedRegion(gardenId, regionId);
+    const region = evalData?.region;
+    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法修改');
+    const pState = evalData.plantsWithState.find(p => p.id === plantId);
+    if (!pState) throw new Error('找不到該株植物');
+    if (pState.plantedBy !== uid) throw new Error('只能收回自己種植的植物');
+    if (!canStorePlant(pState, pState.evalState, region, uid)) {
+      throw new Error('只有已完全長成的植物可以收回背包');
+    }
+
+    const res = await this.client.request('storePlant', {
+      gardenId: region.id,
+      plantId
+    });
+    delete region.plants[plantId];
+    this.currentUser().backpack = normalizeBackpack(res.backpack);
+    this.notify();
+    return this.currentUser().backpack.plants[plantId];
+  }
+
+  async placeStoredPlant(gardenId, regionId, storedPlantId, x, y) {
+    const { region } = this._resolveRegionTarget(gardenId, regionId);
+    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
+    const user = this.currentUser();
+    user.backpack = normalizeBackpack(user.backpack);
+    const stored = user.backpack.plants[storedPlantId];
+    if (!stored) throw new Error('背包中找不到該株植物');
+    if (!canPlaceStoredPlant(stored, region)) {
+      throw new Error('此植物僅限擺放回原本所屬月份的同一座島嶼');
+    }
+    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
+    if (this.isCellOccupied(region, x, y)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+
+    const res = await this.client.request('placeStoredPlant', {
+      gardenId: region.id,
+      plantId: storedPlantId,
+      x: Number(x),
+      y: Number(y)
+    });
+    user.backpack = normalizeBackpack(res.backpack);
+    region.plants[res.plant.id] = { ...res.plant };
+    this.notify();
+    return region.plants[res.plant.id];
+  }
+
+  async storeDecor(gardenId, regionId, decorId) {
+    const uid = this.state.currentUserId;
+    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
+    if (!region) throw new Error('找不到該區域');
+    const dec = region.decor[decorId];
+    if (!dec) throw new Error('找不到該裝飾');
+    if (dec.placedBy !== uid) throw new Error('只能收回自己擺放的裝飾');
+    const currentMonth = this.currentDayKey(garden).slice(0, 7);
+    if (!canStoreDecor(dec, region, currentMonth, uid)) {
+      throw new Error('只有當月經營中島嶼上的裝飾品可以收回背包');
+    }
+
+    const res = await this.client.request('storeDecor', {
+      gardenId: region.id,
+      decorId
+    });
+    delete region.decor[decorId];
+    this.currentUser().backpack = normalizeBackpack(res.backpack);
+    this.notify();
+    return res.itemId;
+  }
+
+  async placeStoredDecor(gardenId, regionId, itemId, x, y) {
+    const { region } = this._resolveRegionTarget(gardenId, regionId);
+    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
+    const user = this.currentUser();
+    user.backpack = normalizeBackpack(user.backpack);
+    if (!user.backpack.decor[itemId] || user.backpack.decor[itemId] <= 0) {
+      throw new Error('背包中沒有該裝飾品');
+    }
+    const item = this.decorMap[itemId];
+    if (!item) throw new Error('找不到該裝飾商品');
+    const avail = getDecorAvailability(item, region, this.catalog.themes);
+    if (!avail.unlocked) throw new Error(avail.reason);
+    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
+    if (this.isCellOccupied(region, x, y)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+
+    const res = await this.client.request('placeStoredDecor', {
+      gardenId: region.id,
+      itemId,
+      x: Number(x),
+      y: Number(y)
+    });
+    user.backpack = normalizeBackpack(res.backpack);
+    region.decor[res.decor.id] = { ...res.decor };
+    this.notify();
+    return region.decor[res.decor.id];
+  }
+
   async moveGridItem(gardenId, regionId, kind, itemId, newX, newY) {
     const { region } = this._resolveRegionTarget(gardenId, regionId);
+    if (this.isCellForbidden(region, newX, newY)) throw new Error('目標位置禁止擺放物件');
     const res = await this.client.request('moveGridItem', {
       gardenId: region.id,
       kind,

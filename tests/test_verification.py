@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261130c"
+ASSET_VER = "20261130d"
 
 
 def load_text(name):
@@ -432,6 +432,21 @@ try:
           store3.expandActiveRegion(); // expand to 6x6 (-100 => 300)
           const placedArch = store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 5, 0); // 6x6 80 => 220
           assertEq(u3.energy, 220, '6x6 unlocked dec_arch costs 80');
+          // 測試禁止擺放設定（擴建至 9x9 後，木橋格子不可種植、購買裝飾或移入）
+          u3.energy += 2000;
+          store3.expandActiveRegion();
+          store3.expandActiveRegion();
+          store3.expandActiveRegion(); // 9x9
+          u3.seeds.fb_c1 = (u3.seeds.fb_c1 || 0) + 1;
+          let forbidPlantErr = false;
+          try { store3.plantSeed('fb_c1', 1, 2, false); } catch (_e) { forbidPlantErr = true; }
+          assertEq(forbidPlantErr, true, 'forbidden cell blocks plantSeed on flowerbed 9x9 bridge');
+          let forbidDecorErr = false;
+          try { store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_bench', 2, 3); } catch (_e) { forbidDecorErr = true; }
+          assertEq(forbidDecorErr, true, 'forbidden cell blocks buyAndPlaceDecor on flowerbed 9x9 bridge');
+          let forbidMoveErr = false;
+          try { store3.moveGridItem(u3.activeGardenId, r3.id, 'decor', placedArch.id, 1, 3); } catch (_e) { forbidMoveErr = true; }
+          assertEq(forbidMoveErr, true, 'forbidden cell blocks moveGridItem onto flowerbed 9x9 bridge');
           assertEq(store3.flipGridItem(u3.activeGardenId, r3.id, 'decor', placedArch.id), true, 'flipGridItem decor -> true');
           assertEq(store3.flipGridItem(u3.activeGardenId, r3.id, 'decor', placedArch.id), false, 'flipGridItem decor -> false');
           assertEq(store3.flipGridItem(u3.activeGardenId, r3.id, 'plant', planted3.id), true, 'flipGridItem plant -> true');
@@ -442,6 +457,43 @@ try:
           try { store3.flipGridItem(snapGid, r3.id, 'decor', placedArch.id); } catch (_e) { snapFlipErr = true; }
           assertEq(snapFlipErr, true, 'flipGridItem rejects snapshot region');
           r3.status = prevSnapStatus;
+
+          // (7b) 背包功能（植物收回限完全長成且限回原島同月、裝飾僅當月可收回且可擺放至封存島）
+          const memBp = createMemoryStorage();
+          const storeBp = new GardenStore(cfg, cat, memBp);
+          const uBp = storeBp.currentUser();
+          const rBp = storeBp.currentGarden().regions[storeBp.currentGarden().activeRegionId];
+          uBp.energy = 2000;
+          uBp.seeds.fb_r1 = 1;
+          uBp.limitedSeeds.lim_7 = 1;
+          const growingBp = storeBp.plantSeed('fb_r1', 0, 0, false);
+          let storeGrowingErr = false;
+          try { storeBp.storePlant(uBp.activeGardenId, rBp.id, growingBp.id); } catch (_e) { storeGrowingErr = true; }
+          assertEq(storeGrowingErr, true, 'storePlant rejects growing plant');
+          const limP = storeBp.plantSeed('lim_7', 0, 1, true);
+          const storedP = storeBp.storePlant(uBp.activeGardenId, rBp.id, limP.id);
+          assertEq(storedP.month, rBp.month, 'stored plant records month');
+          assertEq(storedP.originGardenId, rBp.id, 'stored plant records originGardenId');
+          const prevRidBp = Object.keys(storeBp.currentGarden().regions).find(id => id !== rBp.id);
+          let crossRegionErr = false;
+          try { storeBp.placeStoredPlant(uBp.activeGardenId, prevRidBp, limP.id, 0, 0); } catch (_e) { crossRegionErr = true; }
+          assertEq(crossRegionErr, true, 'placeStoredPlant rejects different region/month');
+          storeBp.placeStoredPlant(uBp.activeGardenId, rBp.id, limP.id, 0, 2);
+          assertEq(rBp.plants[limP.id].x, 0, 'placeStoredPlant restores to original island');
+
+          storeBp.expandActiveRegion(); // 6x6 以便買 dec_arch
+          const placedArchBp = storeBp.buyAndPlaceDecor(uBp.activeGardenId, rBp.id, 'dec_arch', 5, 0);
+          storeBp.storeDecor(uBp.activeGardenId, rBp.id, placedArchBp.id);
+          assertEq(uBp.backpack.decor.dec_arch, 1, 'storeDecor adds item to backpack on active month');
+          // 切換至過往封存月份擺放背包通用裝飾 -> 不可再收回，僅能移除
+          const benchOnActive = storeBp.buyAndPlaceDecor(uBp.activeGardenId, rBp.id, 'dec_bench', 3, 0);
+          storeBp.storeDecor(uBp.activeGardenId, rBp.id, benchOnActive.id);
+          const prevDecorPlaced = storeBp.placeStoredDecor(uBp.activeGardenId, prevRidBp, 'dec_bench', 0, 0);
+          let storeArchivedDecorErr = false;
+          try { storeBp.storeDecor(uBp.activeGardenId, prevRidBp, prevDecorPlaced.id); } catch (_e) { storeArchivedDecorErr = true; }
+          assertEq(storeArchivedDecorErr, true, 'storeDecor rejects archived island decor');
+          storeBp.removeDecor(uBp.activeGardenId, prevRidBp, prevDecorPlaced.id);
+          assertEq(Boolean(storeBp.currentGarden().regions[prevRidBp].decor[prevDecorPlaced.id]), false, 'removeDecor removes archived decor');
 
           // (8) bg-manager.js & store.js 深模組與 VirtualAdapter 接縫測試
           const { BgManager, VirtualAdapter, sampleBoxMullerNormal, nextPrng } = await import(`/src/bg-manager.js?v=${ver}`);

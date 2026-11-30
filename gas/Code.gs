@@ -25,7 +25,8 @@ const GAME_CONFIG = {
   regionSize: { personal: 5, group: 6 },
   expansionCosts: [100, 250, 500, 800],
   groupGrowthMultiplier: { '1': 1, '2': 1.5, '3': 2, '4': 2.5, '5': 3 },
-  maxGroupMembers: 5
+  maxGroupMembers: 5,
+  forbiddenCells: { flowerbed: { '9': [[1, 2], [1, 3], [2, 2], [2, 3]] }, forest: { '5': [[4, 4]], '6': [[5, 5]], '7': [[6, 6]], '8': [[7, 7]], '9': [[8, 8], [0, 5]] }, oasis: { '7': [[6, 0]], '8': [[7, 0], [4, 2], [4, 3], [5, 3]], '9': [[8, 0], [4, 2], [4, 3], [5, 3], [4, 5], [5, 5]] } }
 };
 // <SYNC:GAME_CONFIG:END>
 
@@ -148,7 +149,7 @@ const HEADERS = {
     'streak_last_day', 'streak_prev_count', 'streak_prev_last_day',
     'seeds_json', 'limited_seeds_json', 'milestones_json', 'dex_json',
     'last_card_style', 'makeup_days_json', 'created_at', 'updated_at',
-    'bg_themes_json'
+    'bg_themes_json', 'backpack_json'
   ],
   groups: [
     'group_id', 'name', 'owner_uid', 'status', 'invite_code',
@@ -497,6 +498,38 @@ function isCellOccupied(itemsOrRegion, x, y, ignoreItemId) {
   return Object.values(src.plants || {}).some(matches) || Object.values(src.decor || {}).some(matches);
 }
 
+function isCellForbidden(region, x, y, config) {
+  if (!region || !config || !config.forbiddenCells) return false;
+  var byTheme = config.forbiddenCells[region.theme];
+  var list = byTheme ? byTheme[String(region.size)] : null;
+  if (!Array.isArray(list) || list.length === 0) return false;
+  var nx = Number(x);
+  var ny = Number(y);
+  return list.some(function (pair) {
+    return pair[0] === nx && pair[1] === ny;
+  });
+}
+
+function canStorePlant(plant, evalState, region, uid) {
+  if (!plant || !evalState || !region || !uid) return false;
+  if (region.status === 'snapshot') return false;
+  if (plant.plantedBy !== uid) return false;
+  return evalState.stage === 'grown';
+}
+
+function canPlaceStoredPlant(storedPlant, region) {
+  if (!storedPlant || !region) return false;
+  if (region.status === 'snapshot') return false;
+  var regionId = region.id || region.gardenId;
+  return Boolean(regionId && storedPlant.originGardenId === regionId && storedPlant.month === region.month);
+}
+
+function canStoreDecor(decor, region, currentMonth, uid) {
+  if (!decor || !region || !uid) return false;
+  if (region.status !== 'active' || region.month !== currentMonth) return false;
+  return decor.placedBy === uid;
+}
+
 // ----------------------------------------------------------------------------
 // 3. 密碼與 Session 雜湊（單向加鹽 SHA-256 + 常數時間比對）
 // ----------------------------------------------------------------------------
@@ -588,6 +621,31 @@ function normalizeBgThemesState(raw) {
   return { unlocked: unlocked, active: active };
 }
 
+function normalizeBackpackState(raw) {
+  var parsed = parseJsonCell(raw, null);
+  var plants = {};
+  if (parsed && parsed.plants && typeof parsed.plants === 'object' && !Array.isArray(parsed.plants)) {
+    var pKeys = Object.keys(parsed.plants);
+    for (var i = 0; i < pKeys.length; i++) {
+      var pid = pKeys[i];
+      var p = parsed.plants[pid];
+      if (p && typeof p === 'object' && p.speciesId) {
+        plants[pid] = Object.assign({}, p, { id: p.id || pid });
+      }
+    }
+  }
+  var decor = {};
+  if (parsed && parsed.decor && typeof parsed.decor === 'object' && !Array.isArray(parsed.decor)) {
+    var dKeys = Object.keys(parsed.decor);
+    for (var j = 0; j < dKeys.length; j++) {
+      var did = dKeys[j];
+      var cnt = Number(parsed.decor[did]);
+      if (did && Number.isFinite(cnt) && cnt > 0) decor[did] = Math.floor(cnt);
+    }
+  }
+  return { plants: plants, decor: decor };
+}
+
 function randId4() {
   return Math.floor(ENV.rng() * 0x10000).toString(36).padStart(4, '0').slice(0, 4);
 }
@@ -676,6 +734,7 @@ function formatEssaysColumnText(col1) {
 
 function rowArrayToUser(row, rowIdx) {
   var bgState = normalizeBgThemesState(row[21]);
+  var backpack = normalizeBackpackState(row[22]);
   return {
     rowIdx: rowIdx,
     uid: String(row[0] || ''),
@@ -700,7 +759,8 @@ function rowArrayToUser(row, rowIdx) {
     createdAt: Number(row[19] || 0),
     updatedAt: Number(row[20] || 0),
     unlockedBgThemes: bgState.unlocked,
-    activeBgTheme: bgState.active
+    activeBgTheme: bgState.active,
+    backpack: backpack
   };
 }
 
@@ -730,7 +790,8 @@ function userToRowArray(u) {
     JSON.stringify({
       unlocked: u.unlockedBgThemes || ['morning'],
       active: u.activeBgTheme || 'morning'
-    })
+    }),
+    JSON.stringify(u.backpack || { plants: {}, decor: {} })
   ];
 }
 
@@ -1128,7 +1189,8 @@ function toUserDto(u) {
     lastCardStyle: u.lastCardStyle,
     makeupDays: u.makeupDays,
     unlockedBgThemes: u.unlockedBgThemes || ['morning'],
-    activeBgTheme: u.activeBgTheme || 'morning'
+    activeBgTheme: u.activeBgTheme || 'morning',
+    backpack: u.backpack || { plants: {}, decor: {} }
   };
 }
 
@@ -1727,7 +1789,8 @@ function handleAuth(payload) {
       createdAt: now,
       updatedAt: now,
       unlockedBgThemes: ['morning'],
-      activeBgTheme: 'morning'
+      activeBgTheme: 'morning',
+      backpack: { plants: {}, decor: {} }
     };
     tables.nextUserRow += 1;
     tables.users.push(user);
@@ -2206,6 +2269,9 @@ function handlePlantSeed(payload, ctx) {
 
   if (garden.status !== 'active') throw appError('READ_ONLY_GARDEN', '封存或快照區域無法種植新植物');
   var coords = assertValidCoords(garden, payload && payload.x, payload && payload.y);
+  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
+    throw appError('VALIDATION_ERROR', '此位置禁止擺放物件');
+  }
   if (isCellOccupied(garden, coords.nx, coords.ny)) {
     throw appError('CELL_OCCUPIED', '此位置已經有植物或裝飾，不能重疊擺放');
   }
@@ -2252,6 +2318,31 @@ function handlePlantSeed(payload, ctx) {
   return { plant: plant, user: toUserDto(ctx.user) };
 }
 
+function resolveGardenPlantEvalState(plant, garden, tables, user, nowMs) {
+  var group = garden.ownerType === 'group' ? tables.groupById[garden.ownerId] : null;
+  var tz = group ? group.timezone : user.timezone;
+  var todayKey = getGameDayKey(nowMs, tz, GAME_CONFIG.dayBoundaryHour);
+  if (plant.finalStage) {
+    return evaluatePlantState(plant, {}, todayKey, garden.ownerType);
+  }
+  var essayIndex = loadEssaysIndex();
+  var targetUids = group ? Array.from(new Set(group.memberUids.concat(group.formerMemberUids))) : [user.uid];
+  var matrix = fetchEssaysMatrixSlice(essayIndex, targetUids, function (dk) { return dk >= plant.plantedDay; });
+  var days = computeUserAndGroupDays(user, group, matrix);
+  return evaluatePlantState(plant, garden.ownerType === 'group' ? days.groupDays : days.userDays, todayKey, garden.ownerType);
+}
+
+function assertPlaceableCoords(garden, rawX, rawY) {
+  var coords = assertValidCoords(garden, rawX, rawY);
+  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
+    throw appError('VALIDATION_ERROR', '此位置禁止擺放物件');
+  }
+  if (isCellOccupied(garden, coords.nx, coords.ny)) {
+    throw appError('CELL_OCCUPIED', '此位置已經有植物或裝飾，不能重疊擺放');
+  }
+  return coords;
+}
+
 function handleClearDeadPlant(payload, ctx) {
   var gardenId = String((payload && payload.gardenId) || '').trim();
   var plantId = String((payload && payload.plantId) || '').trim();
@@ -2261,21 +2352,8 @@ function handleClearDeadPlant(payload, ctx) {
   var plant = garden.items.plants[plantId];
   if (!plant) throw appError('NOT_FOUND', '找不到該株植物');
 
-  var group = garden.ownerType === 'group' ? ctx.tables.groupById[garden.ownerId] : null;
-  var tz = group ? group.timezone : ctx.user.timezone;
   var now = ENV.nowMs();
-  var todayKey = getGameDayKey(now, tz, GAME_CONFIG.dayBoundaryHour);
-
-  var evalState;
-  if (plant.finalStage) {
-    evalState = evaluatePlantState(plant, {}, todayKey, garden.ownerType);
-  } else {
-    var essayIndex = loadEssaysIndex();
-    var targetUids = group ? Array.from(new Set(group.memberUids.concat(group.formerMemberUids))) : [ctx.user.uid];
-    var matrix = fetchEssaysMatrixSlice(essayIndex, targetUids, function (dk) { return dk >= plant.plantedDay; });
-    var days = computeUserAndGroupDays(ctx.user, group, matrix);
-    evalState = evaluatePlantState(plant, garden.ownerType === 'group' ? days.groupDays : days.userDays, todayKey, garden.ownerType);
-  }
+  var evalState = resolveGardenPlantEvalState(plant, garden, ctx.tables, ctx.user, now);
 
   if (evalState.stage !== 'dead') throw appError('VALIDATION_ERROR', '只有已死亡的枯枝可以清除');
   if (ctx.user.energy < GAME_CONFIG.clearWitheredCost) {
@@ -2292,6 +2370,151 @@ function handleClearDeadPlant(payload, ctx) {
   return { plantId: plantId, energy: ctx.user.energy };
 }
 
+function handleStorePlant(payload, ctx) {
+  var gardenId = String((payload && payload.gardenId) || '').trim();
+  var plantId = String((payload && payload.plantId) || '').trim();
+  var garden = assertGardenAccess(ctx.tables, ctx.user, gardenId);
+
+  if (garden.status === 'snapshot') throw appError('READ_ONLY_GARDEN', '唯讀快照無法修改');
+  var plant = garden.items.plants[plantId];
+  if (!plant) throw appError('NOT_FOUND', '找不到該株植物');
+  if (plant.plantedBy !== ctx.user.uid) throw appError('FORBIDDEN', '只能收回自己種植的植物');
+
+  var now = ENV.nowMs();
+  var evalState = resolveGardenPlantEvalState(plant, garden, ctx.tables, ctx.user, now);
+  if (!canStorePlant(plant, evalState, garden, ctx.user.uid)) {
+    throw appError('VALIDATION_ERROR', '只有已完全長成的植物可以收回背包');
+  }
+
+  if (!ctx.user.backpack || typeof ctx.user.backpack !== 'object') {
+    ctx.user.backpack = { plants: {}, decor: {} };
+  }
+  var stored = {
+    id: plant.id,
+    speciesId: plant.speciesId,
+    plantedBy: plant.plantedBy,
+    plantedDay: plant.plantedDay,
+    plantedAt: plant.plantedAt,
+    requiredDays: plant.requiredDays,
+    limited: Boolean(plant.limited),
+    finalStage: 'grown',
+    hadWilt: Boolean(evalState.hadWilt),
+    finalLevel: 5,
+    flipped: Boolean(plant.flipped),
+    frozen: null,
+    month: garden.month,
+    originGardenId: garden.gardenId
+  };
+
+  delete garden.items.plants[plantId];
+  ctx.user.backpack.plants[plantId] = stored;
+  garden.updatedAt = now;
+  ctx.user.updatedAt = now;
+
+  commitMutations({ gardens: [garden], users: [ctx.user] });
+  return { plantId: plantId, backpack: ctx.user.backpack };
+}
+
+function handlePlaceStoredPlant(payload, ctx) {
+  var gardenId = String((payload && payload.gardenId) || '').trim();
+  var plantId = String((payload && payload.plantId) || '').trim();
+  var garden = assertGardenAccess(ctx.tables, ctx.user, gardenId);
+
+  if (garden.status === 'snapshot') throw appError('READ_ONLY_GARDEN', '唯讀快照無法佈置');
+  var bp = ctx.user.backpack && ctx.user.backpack.plants ? ctx.user.backpack.plants : {};
+  var stored = bp[plantId];
+  if (!stored) throw appError('NOT_FOUND', '背包中找不到該株植物');
+  if (!canPlaceStoredPlant(stored, garden)) {
+    throw appError('VALIDATION_ERROR', '此植物僅限擺放回原本所屬月份的同一座島嶼');
+  }
+
+  var coords = assertPlaceableCoords(garden, payload && payload.x, payload && payload.y);
+  var now = ENV.nowMs();
+  var placed = {
+    id: stored.id,
+    speciesId: stored.speciesId,
+    x: coords.nx,
+    y: coords.ny,
+    plantedBy: ctx.user.uid,
+    plantedDay: stored.plantedDay,
+    plantedAt: stored.plantedAt,
+    requiredDays: stored.requiredDays,
+    limited: Boolean(stored.limited),
+    finalStage: 'grown',
+    hadWilt: Boolean(stored.hadWilt),
+    finalLevel: 5,
+    flipped: Boolean(stored.flipped),
+    frozen: null
+  };
+
+  delete bp[plantId];
+  garden.items.plants[placed.id] = placed;
+  garden.updatedAt = now;
+  ctx.user.updatedAt = now;
+
+  commitMutations({ gardens: [garden], users: [ctx.user] });
+  return { plant: placed, backpack: ctx.user.backpack };
+}
+
+function handleStoreDecor(payload, ctx) {
+  var gardenId = String((payload && payload.gardenId) || '').trim();
+  var decorId = String((payload && payload.decorId) || '').trim();
+  var garden = assertGardenAccess(ctx.tables, ctx.user, gardenId);
+
+  var dec = garden.items.decor[decorId];
+  if (!dec) throw appError('NOT_FOUND', '找不到該裝飾');
+  if (dec.placedBy !== ctx.user.uid) throw appError('FORBIDDEN', '只能收回自己擺放的裝飾');
+
+  var group = garden.ownerType === 'group' ? ctx.tables.groupById[garden.ownerId] : null;
+  var tz = group ? group.timezone : ctx.user.timezone;
+  var now = ENV.nowMs();
+  var currentMonth = getGameDayKey(now, tz, GAME_CONFIG.dayBoundaryHour).slice(0, 7);
+  if (!canStoreDecor(dec, garden, currentMonth, ctx.user.uid)) {
+    throw appError('VALIDATION_ERROR', '只有當月經營中島嶼上的裝飾品可以收回背包');
+  }
+
+  if (!ctx.user.backpack || typeof ctx.user.backpack !== 'object') {
+    ctx.user.backpack = { plants: {}, decor: {} };
+  }
+  ctx.user.backpack.decor[dec.itemId] = (ctx.user.backpack.decor[dec.itemId] || 0) + 1;
+  delete garden.items.decor[decorId];
+  garden.updatedAt = now;
+  ctx.user.updatedAt = now;
+
+  commitMutations({ gardens: [garden], users: [ctx.user] });
+  return { decorId: decorId, itemId: dec.itemId, backpack: ctx.user.backpack };
+}
+
+function handlePlaceStoredDecor(payload, ctx) {
+  var gardenId = String((payload && payload.gardenId) || '').trim();
+  var itemId = String((payload && payload.itemId) || '').trim();
+  var garden = assertGardenAccess(ctx.tables, ctx.user, gardenId);
+
+  if (garden.status === 'snapshot') throw appError('READ_ONLY_GARDEN', '唯讀快照無法佈置');
+  var decorBag = ctx.user.backpack && ctx.user.backpack.decor ? ctx.user.backpack.decor : {};
+  if (!decorBag[itemId] || decorBag[itemId] <= 0) {
+    throw appError('NOT_FOUND', '背包中沒有該裝飾品');
+  }
+  var item = DECOR_MAP[itemId];
+  if (!item) throw appError('NOT_FOUND', '找不到該裝飾商品');
+  var avail = getDecorAvailability(item, garden, CATALOG.themes);
+  if (!avail.unlocked) throw appError('VALIDATION_ERROR', avail.reason);
+
+  var coords = assertPlaceableCoords(garden, payload && payload.x, payload && payload.y);
+  var now = ENV.nowMs();
+  var did = makeId('decor_', now);
+  var decor = { id: did, itemId: itemId, x: coords.nx, y: coords.ny, placedBy: ctx.user.uid, placedAt: now };
+
+  decorBag[itemId] -= 1;
+  if (decorBag[itemId] <= 0) delete decorBag[itemId];
+  garden.items.decor[did] = decor;
+  garden.updatedAt = now;
+  ctx.user.updatedAt = now;
+
+  commitMutations({ gardens: [garden], users: [ctx.user] });
+  return { decor: decor, backpack: ctx.user.backpack };
+}
+
 function handleBuyAndPlaceDecor(payload, ctx) {
   var gardenId = String((payload && payload.gardenId) || '').trim();
   var itemId = String((payload && payload.itemId) || '').trim();
@@ -2299,6 +2522,9 @@ function handleBuyAndPlaceDecor(payload, ctx) {
 
   if (garden.status === 'snapshot') throw appError('READ_ONLY_GARDEN', '唯讀快照無法佈置');
   var coords = assertValidCoords(garden, payload && payload.x, payload && payload.y);
+  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
+    throw appError('VALIDATION_ERROR', '此位置禁止擺放物件');
+  }
   var item = DECOR_MAP[itemId];
   if (!item) throw appError('NOT_FOUND', '找不到該裝飾商品');
   var avail = getDecorAvailability(item, garden, CATALOG.themes);
@@ -2359,6 +2585,9 @@ function handleMoveGridItem(payload, ctx) {
   }
 
   var coords = assertValidCoords(garden, payload && payload.newX, payload && payload.newY);
+  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
+    throw appError('VALIDATION_ERROR', '目標位置禁止擺放物件');
+  }
   if (isCellOccupied(garden, coords.nx, coords.ny, itemId)) {
     throw appError('CELL_OCCUPIED', '目標位置已經有植物或裝飾，不能重疊擺放');
   }
@@ -2769,8 +2998,12 @@ const ACTION_HANDLERS = {
   makeUpYesterday: { lock: true, auth: true, fn: handleMakeUpYesterday },
   plantSeed: { lock: true, auth: true, fn: handlePlantSeed },
   clearDeadPlant: { lock: true, auth: true, fn: handleClearDeadPlant },
+  storePlant: { lock: true, auth: true, fn: handleStorePlant },
+  placeStoredPlant: { lock: true, auth: true, fn: handlePlaceStoredPlant },
   buyAndPlaceDecor: { lock: true, auth: true, fn: handleBuyAndPlaceDecor },
   removeDecor: { lock: true, auth: true, fn: handleRemoveDecor },
+  storeDecor: { lock: true, auth: true, fn: handleStoreDecor },
+  placeStoredDecor: { lock: true, auth: true, fn: handlePlaceStoredDecor },
   moveGridItem: { lock: true, auth: true, fn: handleMoveGridItem },
   flipGridItem: { lock: true, auth: true, fn: handleFlipGridItem },
   decomposeSeed: { lock: true, auth: true, fn: handleDecomposeSeed },
@@ -2894,6 +3127,10 @@ if (typeof module !== 'undefined' && module.exports) {
     getDecorAvailability: getDecorAvailability,
     resolveGroupThemeVote: resolveGroupThemeVote,
     canRescuePlantByMakeUp: canRescuePlantByMakeUp,
-    isCellOccupied: isCellOccupied
+    isCellOccupied: isCellOccupied,
+    isCellForbidden: isCellForbidden,
+    canStorePlant: canStorePlant,
+    canPlaceStoredPlant: canPlaceStoredPlant,
+    canStoreDecor: canStoreDecor
   };
 }
