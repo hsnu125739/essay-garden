@@ -7,13 +7,13 @@ import {
   calcPlantLevel,
   getDecorAvailability,
   hasStreakBrokenYesterday
-} from './engine.js?v=20261130a';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130a';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130a';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130a';
-import { bgManager } from './bg-manager.js?v=20261130a';
+} from './engine.js?v=20261130b';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130b';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130b';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130b';
+import { bgManager } from './bg-manager.js?v=20261130b';
 
-const ASSET_VER = '20261130a';
+const ASSET_VER = '20261130b';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const CARD_STYLES = [
@@ -1104,10 +1104,24 @@ function renderIsometricIsland(evalData, options = {}) {
   }
   coords.sort((a, b) => (a.x + a.y) - (b.x + b.y) || (a.x - a.y) - (b.x - b.y));
 
+  const overlays = [...(catalog?.islandOverlays?.[`${theme}_${geom.N}x${geom.N}`] || [])].sort((a, b) => a.depth - b.depth);
+  let ovIdx = 0;
+
   let spritesLayer = '';
   let hitAndSlotsLayer = '';
+  const appendOverlay = (ov) => {
+    const ox = geom.islX + ov.rx * geom.islW;
+    const oy = geom.islY + ov.ry * geom.islH;
+    const ow = ov.rw * geom.islW;
+    const oh = ov.rh * geom.islH;
+    spritesLayer += `<image href="./assets/islands/overlays/${ov.file}?v=${ASSET_VER}" x="${ox.toFixed(2)}" y="${oy.toFixed(2)}" width="${ow.toFixed(2)}" height="${oh.toFixed(2)}" preserveAspectRatio="none" data-island-overlay="${ov.file}" style="pointer-events:none;"/>`;
+  };
 
   for (const { x, y } of coords) {
+    const cellDepth = x + y;
+    while (ovIdx < overlays.length && overlays[ovIdx].depth < cellDepth) {
+      appendOverlay(overlays[ovIdx++]);
+    }
     const c = gridCellToIslandCoord(x, y, geom.N, tileWidth);
     const key = `${x},${y}`;
     const entry = byCoord.get(key);
@@ -1141,6 +1155,7 @@ function renderIsometricIsland(evalData, options = {}) {
       hitAndSlotsLayer += `<polygon points="${pts}" fill="transparent" class="cursor-pointer hover:fill-white/30 transition" data-cell-x="${x}" data-cell-y="${y}"/>`;
     }
   }
+  while (ovIdx < overlays.length) appendOverlay(overlays[ovIdx++]);
 
   return `<g class="island-pan-layer" transform="${getIslandTransform(pan, zoom)}">${svg}${spritesLayer}${hitAndSlotsLayer}</g>`;
 }

@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261130a"
+ASSET_VER = "20261130b"
 
 
 def load_text(name):
@@ -173,6 +173,19 @@ for th in themes:
     for sz in [5, 6, 7, 8, 9]:
         i_file = os.path.join(assets_root, "islands", f"{th}_{sz}x{sz}.png")
         assert os.path.isfile(i_file) and os.path.getsize(i_file) > 5000, f"Missing island asset: {i_file}"
+
+island_overlays = cat.get("islandOverlays", {})
+assert isinstance(island_overlays, dict) and len(island_overlays) > 0, "catalog.json must define islandOverlays"
+for ov_key, ov_items in island_overlays.items():
+    m_ov = re.match(r"^([a-z]+)_(\d+)x\2$", ov_key)
+    assert m_ov and m_ov.group(1) in themes and int(m_ov.group(2)) in (5, 6, 7, 8, 9), f"Invalid islandOverlays key: {ov_key}"
+    assert isinstance(ov_items, list) and len(ov_items) > 0, f"Empty islandOverlays list for {ov_key}"
+    for ov in ov_items:
+        ov_path = os.path.join(assets_root, "islands", "overlays", ov["file"])
+        assert os.path.isfile(ov_path) and os.path.getsize(ov_path) > 500, f"Missing island overlay asset: {ov_path}"
+        assert 0.0 <= ov["rx"] <= 1.0 and 0.0 <= ov["ry"] <= 1.0, f"Invalid overlay origin on {ov_key}/{ov['file']}"
+        assert 0.0 < ov["rw"] <= 1.0 and 0.0 < ov["rh"] <= 1.0, f"Invalid overlay size on {ov_key}/{ov['file']}"
+        assert isinstance(ov["depth"], (int, float)) and ov["depth"] > 0, f"Invalid overlay depth on {ov_key}/{ov['file']}"
 
 bg_list = cat.get("bgThemes", [])
 assert len(bg_list) > 0, "catalog.json bgThemes must not be empty"
@@ -1039,6 +1052,64 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
         assert post_mk["energy"] == 20, f"Expected energy 50 - 30 = 20, got {post_mk['energy']}"
         assert post_mk["seedKeys"] == [], f"Expected zero seeds from makeup, got {post_mk['seedKeys']}"
         assert post_mk["essayCount"] == 1 and post_mk["topEssay"]["reward"] is None, f"Unexpected makeup essay: {post_mk}"
+
+        # 驗證島嶼前景分離 z-index（DOM painter's order）：oasis 9×9 (6 層) 與 8×8 (4 層) 皆正確交錯且零 404
+        e2e_page.evaluate("""() => {
+          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
+          const u = raw.users[raw.currentUserId];
+          const g = raw.gardens[u.activeGardenId];
+          const reg = g.regions[g.activeRegionId];
+          reg.theme = 'oasis';
+          reg.size = 9;
+          reg.decor = {};
+          reg.plants = {
+            p_ov_back: { id: 'p_ov_back', speciesId: 'oa_e1', x: 5, y: 3, plantedBy: u.uid, plantedDay: '2026-11-01', plantedAt: 1, requiredDays: 3, finalStage: 'grown' },
+            p_ov_front: { id: 'p_ov_front', speciesId: 'oa_c1', x: 5, y: 6, plantedBy: u.uid, plantedDay: '2026-11-01', plantedAt: 2, requiredDays: 1, finalStage: 'grown' }
+          };
+          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
+        }""")
+        e2e_page.reload(wait_until="networkidle")
+        e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.png"]', timeout=3000)
+        ov9_check = e2e_page.evaluate("""async () => {
+          const imgs = [...document.querySelectorAll('#home-island-svg image')];
+          const hrefs = imgs.map(el => el.getAttribute('href') || '');
+          const ovImgs = imgs.filter(el => el.hasAttribute('data-island-overlay'));
+          const okAll = await Promise.all(ovImgs.map(async el => {
+            const res = await fetch(el.getAttribute('href'));
+            await res.arrayBuffer();
+            return res.ok;
+          }));
+          return {
+            ovCount: ovImgs.length,
+            okAll: okAll.every(Boolean),
+            idxBack: hrefs.findIndex(h => h.includes('/oa_e1_')),
+            idxFountain: hrefs.findIndex(h => h.includes('oasis_fountain.png')),
+            idxFront: hrefs.findIndex(h => h.includes('/oa_c1_'))
+          };
+        }""")
+        assert ov9_check["ovCount"] == 6, f"Expected 6 overlays on oasis 9x9, got {ov9_check}"
+        assert ov9_check["okAll"], f"Overlay HTTP check failed on oasis 9x9: {ov9_check}"
+        assert 0 < ov9_check["idxBack"] < ov9_check["idxFountain"] < ov9_check["idxFront"], f"Invalid z-index DOM order on oasis 9x9: {ov9_check}"
+
+        e2e_page.evaluate("""() => {
+          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
+          const u = raw.users[raw.currentUserId];
+          const g = raw.gardens[u.activeGardenId];
+          g.regions[g.activeRegionId].size = 8;
+          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
+        }""")
+        e2e_page.reload(wait_until="networkidle")
+        e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.png"]', timeout=3000)
+        ov8_check = e2e_page.evaluate("""async () => {
+          const ovImgs = [...document.querySelectorAll('#home-island-svg [data-island-overlay]')];
+          const okAll = await Promise.all(ovImgs.map(async el => {
+            const res = await fetch(el.getAttribute('href'));
+            await res.arrayBuffer();
+            return res.ok;
+          }));
+          return { ovCount: ovImgs.length, okAll: okAll.every(Boolean) };
+        }""")
+        assert ov8_check["ovCount"] == 4 and ov8_check["okAll"], f"Expected 4 valid overlays on oasis 8x8, got {ov8_check}"
 
         assert not e2e_errors, f"Unexpected E2E console/page errors: {e2e_errors}"
         assert not e2e_failed_reqs, f"Failed network requests: {e2e_failed_reqs}"

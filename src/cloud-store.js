@@ -12,7 +12,7 @@ import {
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions
-} from './engine.js?v=20261130a';
+} from './engine.js?v=20261130b';
 import {
   createMemoryStorage,
   DEMO_ESSAY_ID,
@@ -22,8 +22,8 @@ import {
   applyDemoEssayReaction,
   readPreferredCardStyle,
   writePreferredCardStyle
-} from './store.js?v=20261130a';
-import { CloudClient } from './cloud-client.js?v=20261130a';
+} from './store.js?v=20261130b';
+import { CloudClient } from './cloud-client.js?v=20261130b';
 
 export { CARD_STYLE_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
