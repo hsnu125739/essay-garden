@@ -11,13 +11,13 @@ import {
   canStorePlant,
   canPlaceStoredPlant,
   canStoreDecor
-} from './engine.js?v=20261130d';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130d';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130d';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130d';
-import { bgManager } from './bg-manager.js?v=20261130d';
+} from './engine.js?v=20261130e';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130e';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130e';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130e';
+import { bgManager } from './bg-manager.js?v=20261130e';
 
-const ASSET_VER = '20261130d';
+const ASSET_VER = '20261130e';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const CARD_STYLES = [
@@ -1940,6 +1940,40 @@ function renderGardenBgSelectorBar() {
   });
 }
 
+async function commitDecorPlacement({ gardenId, regionId, itemId, x, y, source }) {
+  if (source === 'backpack') {
+    await store.placeStoredDecor(gardenId, regionId, itemId, x, y);
+    return '已從背包擺放裝飾！';
+  }
+  await store.buyAndPlaceDecor(gardenId, regionId, itemId, x, y);
+  return '已購買並擺放裝飾！';
+}
+
+function requestDecorPlacement({ gardenId, region, itemId, x, y, source, fromPicker = false, btnEl = null }) {
+  const g = store.state.gardens[gardenId];
+  const currentMonth = store.currentDayKey(g).slice(0, 7);
+  if (region.status !== 'active' || region.month !== currentMonth) {
+    const item = store.decorMap[itemId];
+    const curEnergy = store.currentUser()?.energy ?? 0;
+    if (source === 'buy' && item && curEnergy < item.cost) {
+      showToast(`能量不足（需要 ${item.cost} 能量，目前僅有 ${curEnergy} 能量）`);
+      return;
+    }
+    ui.activeModal = 'confirm_archived_decor';
+    ui.modalData = { gardenId, regionId: region.id, regionStatus: region.status, itemId, x, y, source, fromPicker };
+    renderModal();
+    return;
+  }
+  runLockedAction(btnEl, fromPicker ? (source === 'backpack' ? '擺放中...' : '購買中...') : null, async () => {
+    const msg = await commitDecorPlacement({ gardenId, regionId: region.id, itemId, x, y, source });
+    ui.placingMode = null;
+    ui.activeModal = null;
+    ui.modalData = null;
+    showToast(msg);
+    renderApp();
+  });
+}
+
 function handleGardenCellClick(gardenId, evalData, x, y) {
   const { region, plantsWithState, decorList } = evalData;
 
@@ -1949,6 +1983,18 @@ function handleGardenCellClick(gardenId, evalData, x, y) {
       return;
     }
     const mode = ui.placingMode;
+    if (mode.type === 'decor' || mode.type === 'stored_decor') {
+      requestDecorPlacement({
+        gardenId,
+        region,
+        itemId: mode.id,
+        x,
+        y,
+        source: mode.type === 'stored_decor' ? 'backpack' : 'buy',
+        fromPicker: false
+      });
+      return;
+    }
     runLockedAction(null, null, async () => {
       if (mode.type === 'seed' || mode.type === 'limited') {
         await store.plantSeed(mode.id, x, y, mode.type === 'limited');
@@ -1958,12 +2004,6 @@ function handleGardenCellClick(gardenId, evalData, x, y) {
       } else if (mode.type === 'stored_plant') {
         await store.placeStoredPlant(gardenId, region.id, mode.id, x, y);
         showToast('植物擺放完成！');
-      } else if (mode.type === 'decor') {
-        await store.buyAndPlaceDecor(gardenId, region.id, mode.id, x, y);
-        showToast('裝飾擺放完成！');
-      } else if (mode.type === 'stored_decor') {
-        await store.placeStoredDecor(gardenId, region.id, mode.id, x, y);
-        showToast('已從背包擺放裝飾！');
       } else if (mode.type === 'move') {
         await store.moveGridItem(gardenId, region.id, mode.kind, mode.id, x, y);
         showToast('已移動至新位置');
@@ -2720,24 +2760,84 @@ function renderModal() {
     });
     box.querySelectorAll('[data-place-stored-decor]').forEach(b => {
       b.onclick = () => {
-        runLockedAction(b, '擺放中...', async () => {
-          await store.placeStoredDecor(gardenId, regionId, b.dataset.placeStoredDecor, x, y);
-          ui.activeModal = null;
-          showToast('已從背包擺放裝飾！');
-          renderApp();
+        requestDecorPlacement({
+          gardenId,
+          region: pickerRegion,
+          itemId: b.dataset.placeStoredDecor,
+          x,
+          y,
+          source: 'backpack',
+          fromPicker: true,
+          btnEl: b
         });
       };
     });
     box.querySelectorAll('[data-buy-decor]').forEach(b => {
       b.onclick = () => {
-        runLockedAction(b, '購買中...', async () => {
-          await store.buyAndPlaceDecor(gardenId, regionId, b.dataset.buyDecor, x, y);
-          ui.activeModal = null;
-          showToast('已購買並擺放裝飾！');
-          renderApp();
+        requestDecorPlacement({
+          gardenId,
+          region: pickerRegion,
+          itemId: b.dataset.buyDecor,
+          x,
+          y,
+          source: 'buy',
+          fromPicker: true,
+          btnEl: b
         });
       };
     });
+    return;
+  }
+
+  // 6b. 非當月（已封存）島嶼擺放裝飾品再次確認
+  if (ui.activeModal === 'confirm_archived_decor') {
+    const { gardenId, regionId, regionStatus, itemId, x, y, source, fromPicker } = ui.modalData;
+    const item = store.decorMap[itemId];
+    const spec = getDecorSpriteSpec(itemId);
+    const costLabel = source === 'backpack' ? '來自背包（免費擺放）' : `購買並擺放（消耗 ${item.cost} 能量）`;
+    box.innerHTML = `
+      <div class="space-y-3 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-extrabold text-base text-[#1d4237]">確認擺放裝飾</span>
+          <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
+        </div>
+        <div class="w-24 h-24 mx-auto flex items-center justify-center bg-[#f6f0e4] rounded-2xl border border-[#e5dec9] p-2">
+          <img src="${spec.path}?v=${ASSET_VER}" class="w-full h-full object-contain"/>
+        </div>
+        <div class="text-center space-y-0.5">
+          <div class="font-bold text-sm text-[#1d4237]">${escapeHtml(item.name)}</div>
+          <div class="text-[#786b5e]">${costLabel}</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-center space-y-1">
+          <div class="font-bold text-amber-900">非當月島嶼，擺放後無法再次收回背包</div>
+          <div class="text-amber-800">之後僅可於此島嶼移動位置、調整方向或永久移除（不退還能量）。</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btn-archived-decor-cancel" class="py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9]">取消</button>
+          <button id="btn-archived-decor-confirm" class="py-2.5 rounded-xl bg-[#2b5e4e] text-white font-bold">確認擺放</button>
+        </div>
+      </div>`;
+    document.getElementById('btn-archived-decor-cancel').onclick = () => {
+      if (fromPicker) {
+        ui.activeModal = 'cell_picker';
+        ui.modalData = { gardenId, regionId, regionStatus, x, y };
+      } else {
+        ui.activeModal = null;
+        ui.modalData = null;
+      }
+      renderModal();
+    };
+    const confirmBtn = document.getElementById('btn-archived-decor-confirm');
+    confirmBtn.onclick = () => {
+      runLockedAction(confirmBtn, '擺放中...', async () => {
+        const msg = await commitDecorPlacement({ gardenId, regionId, itemId, x, y, source });
+        ui.placingMode = null;
+        ui.activeModal = null;
+        ui.modalData = null;
+        showToast(msg);
+        renderApp();
+      });
+    };
     return;
   }
 
