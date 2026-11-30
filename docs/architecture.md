@@ -124,15 +124,18 @@ flowchart TB
 │   ├── Code.gs                     # 24 Actions、LockService、Sheets API v4、每日備份
 │   └── appsscript.json             # GAS V8 runtime、Sheets v4 進階服務與 Web App 權限
 │
-├── assets/                         # 線上實際使用之靜態美術資源
-│   ├── card/                       # 7 款隨筆便條紙底圖（card1.png～card7.png）
-│   ├── decor/                      # 庭園裝飾物 PNG（含已上架與待上架圖檔）
-│   ├── islands/                    # 各主題島嶼底圖（{theme}_{5..9}x{5..9}.png）
-│   └── plants/                     # 植物 14 個實際階段資料夾（見 §7.2）
+├── assets/                         # 線上實際使用之靜態美術資源（90% 有損 WebP＋無損 Alpha）
+│   ├── card/                       # 7 款隨筆便條紙底圖（card1.webp～card7.webp）
+│   ├── decor/                      # 庭園裝飾物 WebP（30 款）
+│   ├── islands/                    # 各主題島嶼底圖（{theme}_{5..9}x{5..9}.webp）
+│   │   └── overlays/               # 島嶼前景透明切片（木橋／鹿／耳廓狐／噴泉／駱駝／蘆葦，見 §4.5）
+│   └── plants/                     # 植物 14 個實際階段資料夾（*.webp，見 §7.2）
 │       ├── Lv1/ ～ Lv5/
 │       ├── perfect/
 │       ├── Lv1_wilt/ ～ Lv4_wilt/
 │       └── Lv1_dead/ ～ Lv4_dead/
+│
+├── assets_png/                     # [Git 追蹤] 與 assets/ 完全鏡像之原始無損 PNG 備份（供後續修圖重壓）
 │
 ├── docs/                           # 專案技術文件
 │   └── architecture.md             # 完整系統架構、資料庫與驗收手冊（本檔）
@@ -163,7 +166,7 @@ flowchart TB
 | [src/cloud-client.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-client.js) | 雲端傳輸深模組 | 實作 `CloudClient`：單一 `POST text/plain`、25 秒逾時中止、`serverTimeMs` 校準、`AUTH_INVALID` 處理與 `ping()` 預熱 |
 | [src/bg-manager.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-manager.js) | 動態天候與背景深模組 | 實作 `BgManager`、`DOMAdapter`、`VirtualAdapter`、`StageScope`、`scopeSvgIds`，管理圖層、CSS 單次注入、背景省電暫停與雙軌主題合併 |
 | [src/bg-themes.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-themes.js) | 背景主題庫與宣告式編譯器 | 註冊 6 款程式主題（`BG_THEMES`）、提供雲朵／閃爍／飄落／上升共用原語，以及 `compileDeclarativeTheme()` |
-| [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) | **素材唯一事實來源 (SSOT)** | 定義 `themes`（含 `pageBg`）、`species`（含 `size`／選填 `file`）、`decor`（含 `cost`、`size`／選填 `file`）與 `bgThemes` |
+| [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) | **素材唯一事實來源 (SSOT)** | 定義 `themes`（含 `pageBg`）、`species`（含 `size`／選填 `file`）、`decor`（含 `theme`、`minSize`、`cost`、`size`／選填 `anchorY`、`offsetX`、`file`）、`bgThemes` 與 `islandOverlays`（島嶼前景分離圖層座標與深度表，純前端讀取不同步至 `gas/Code.gs`） |
 | [config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) | 遊戲全域數值與尺寸級距 | 定義換日時間、字數下限、稀有度公式、保底、連勝倍率、擴地費用、美觀度權重與 `spriteScale.plantSizePresets` |
 | [config/cloud-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/cloud-config.json) | 雲端開關與端點設定 | 設定 `mode`（`"local"` \| `"cloud"`）、`gasWebAppUrl` 與 `spreadsheetId`（不含任何密鑰） |
 | [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) | 權威雲端後端 | 內含 `// <SYNC:...>` 同步區塊、同源核心規則、密碼雜湊與 Session 驗證、24 個 Action、Sheets API 批次讀寫與每日備份 |
@@ -246,7 +249,7 @@ flowchart TB
 - **2.5D 等距島嶼幾何數學**：
   - `ISLAND_DIMS` 對應 `5×5` 至 `9×9` 實體裁切後的 SVG 座標寬高（`{5:420×410, 6:504×462, 7:588×524, 8:672×584, 9:756×645}`）。
   - `computeSvgViewportScale()`、`computeIslandViewBox()`、`clampIslandPanMetrics()` 為已 export 的無 DOM 純函式（內部搭配 `getIslandGeometry()`，於 `tests/test_verification.py` 直接在 Node 環境驗證邊界與 `-0` 正規化）。
-  - 渲染排序：依畫家演算法 `(a.x + a.y) - (b.x + b.y) || (a.x - a.y) - (b.x - b.y)` 由後往前繪製，確保遮擋正確；再透過 `computeNeighborAdjustedScales()` 防止相鄰大型植物重疊爆框（`maxAdjacentWidth = tileWidth * maxAdjacentTiles = 137.6`）。
+  - 渲染排序：依畫家演算法 `(a.x + a.y) - (b.x + b.y) || (a.x - a.y) - (b.x - b.y)` 由後往前繪製，並依 `depth` 與格子 `x + y` 交錯插入 `catalog.islandOverlays["${theme}_${N}x${N}"]`（`preserveAspectRatio="none"`、`pointer-events: none`），使高前景物件正確遮擋後方植物且不阻擋格子點擊；同時透過 `computeNeighborAdjustedScales()` 防止相鄰大型植物重疊爆框（`maxAdjacentWidth = tileWidth * maxAdjacentTiles = 137.6`）。
   - 圖片原始比例採 `Image()` 非同步快取 `spriteSizeCache`，載入完成後透過 `requestAnimationFrame` 重繪精準尺寸。
 - **卡片與反應互動**：`updateEssayCardLineClamps()` + `ResizeObserver` 依卡片容器高度與行高動態計算 `-webkit-line-clamp`；`initReactionTrayHandlers()` 實作短按愛心／長按 `320ms` 浮出 5 款表情托盤並支援手指左右滑選。
 
@@ -436,11 +439,11 @@ C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_cat
 
 ### 7.2 新增【植物】SOP
 
-1. **準備 14 張 PNG**（預設檔名 `{id}_{name}.png`，需 `> 1000 bytes`），放入 `assets/plants/` 下全部 **14 個資料夾**：
+1. **準備 14 張 WebP**（預設檔名 `{id}_{name}.webp`，建議以原 PNG 採 90% 有損＋`alpha_quality=100` 無損 Alpha 轉出並需 `> 200 bytes`），放入 `assets/plants/` 下全部 **14 個資料夾**，並同步於 `assets_png/plants/` 對應路徑保留原始 PNG：
    - `Lv1`、`Lv2`、`Lv3`、`Lv4`、`Lv5`、`perfect`
    - `Lv1_wilt`、`Lv2_wilt`、`Lv3_wilt`、`Lv4_wilt`
    - `Lv1_dead`、`Lv2_dead`、`Lv3_dead`、`Lv4_dead`
-   - *（若想使用不同檔名，可在 JSON 補 `"file": "custom.png"`）*
+   - *（若想使用不同檔名，可在 JSON 補 `"file": "custom.webp"`）*
 2. 在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `species` 陣列加入一筆物件：
    ```json
    {
@@ -458,17 +461,20 @@ C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_cat
 
 ### 7.3 新增【裝飾物】SOP
 
-1. 將 1 張透明底 PNG 放入 `assets/decor/`（預設檔名 `{id}_{name}.png`；`tmp/decor-candidates/` 另存放尚未處理之候選圖）。
+1. 將 1 張透明底 WebP（預設檔名 `{id}_{name}.webp`，由原 PNG 採 90% 有損＋`alpha_quality=100` 轉出，需 `> 200 bytes`）放入 `assets/decor/`，並同步於 `assets_png/decor/` 保留原 PNG（`tmp/decor-candidates/` 另存放尚未處理之候選圖）。
 2. 在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `decor` 陣列加入一筆物件：
    ```json
    {
      "id": "dec_gazebo",
      "name": "木造小涼亭",
-     "cost": 180,
-     "size": "H260"
+     "theme": "flowerbed",
+     "minSize": 8,
+     "cost": 120,
+     "size": "H260",
+     "anchorY": 0.72
    }
    ```
-   - 美觀度加成自動為 `floor(cost / 10)`；支援選填 `"file"` 覆寫檔名。
+   - `theme` 可為 `"common"` 或各島主題 ID、`minSize` 為解鎖島嶼邊長（`5..9`）；支援選填 `"anchorY"`、`"offsetX"` 與 `"file"` 覆寫檔名。
 3. 執行 `tools\sync_catalog.py` 並跑 `tests\test_verification.py`。
 
 ### 7.4 新增【天候動態背景 (`bgThemes`)】SOP（雙軌）
@@ -502,7 +508,7 @@ C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_cat
 
 ### 7.5 新增【島嶼地貌主題 (`themes`)】SOP
 
-1. 準備 5 張島嶼底圖放入 `assets/islands/`：`{id}_5x5.png`、`{id}_6x6.png`、`{id}_7x7.png`、`{id}_8x8.png`、`{id}_9x9.png`。
+1. 準備 5 張島嶼底圖 WebP（90% 有損＋`alpha_quality=100`，需 `> 2000 bytes`）放入 `assets/islands/`：`{id}_5x5.webp`、`{id}_6x6.webp`、`{id}_7x7.webp`、`{id}_8x8.webp`、`{id}_9x9.webp`，並同步於 `assets_png/islands/` 保留原 PNG。若特定尺寸有需要遮擋後方植物之大型前景物件，可額外準備透明切片放入 `assets/islands/overlays/`（原 PNG 存 `assets_png/islands/overlays/`）並在 `config/catalog.json` 的 `islandOverlays["{id}_{N}x{N}"]` 宣告 `{ file, rx, ry, rw, rh, depth }`。
 2. 在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `themes` 新增鍵（含 `id`、`name`、`desc`、`pageBg`），並於 `species` 中為該主題補齊 4 種稀有度（`common` / `rare` / `epic` / `legendary`）的至少各 1 株植物（可含 `common` 通用池，但須確保每個稀有度抽池非空）。
 3. 執行 `tools\sync_catalog.py` 與 `tests\test_verification.py`（`src/app.js` 投票鈕、`src/store.js`、頁面底色與 `gas/Code.gs` 的 `VALID_THEMES` 均自動動態讀取，無須額外改程式）。
 
@@ -574,3 +580,4 @@ $PY = "C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe"
 6. **無 DOM 環境單測相容性**：[src/app.js](file:///d:/Antigravity%20workspaces/交通美地/src/app.js#L3356-L3358) 底部以 `typeof document !== 'undefined'` 保護 `boot()`，使 Node 可直接匯入測試幾何函式；新增頂層程式碼時不可假設 `window`／`document` 一定存在。
 7. **反應托盤量測與 Tailwind CDN 時序**：[src/app.js](file:///d:/Antigravity%20workspaces/交通美地/src/app.js#L448-L468) 對反應按鈕選項設有顯式 inline `width/height`，因為 Tailwind Play CDN 的樣式注入為非同步，首次開啟同步量測 `offsetWidth` 若依賴 utility class 會讀到 `0`。
 8. **勿觸碰正式試算表與混淆 `tmp/`**：跑雲端整合測試前務必確認目標試算表無真實使用者資料；`tmp/` 僅供保存未上線的原始素材與參考資料，受 `.gitignore` 忽略。
+9. **WebP 線上素材與 `assets_png/` 原檔雙軌維護**：`assets/` 為線上實際讀取之 90% 有損 WebP（無損 Alpha），`assets_png/` 為完整鏡像的原始無損 PNG 備份。後續修圖或調整尺寸一律先改 `assets_png/` 對應 PNG 再重轉為 WebP 覆蓋 `assets/`，切勿對 `.webp` 多次反覆有損重壓。

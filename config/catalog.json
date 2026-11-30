@@ -468,25 +468,25 @@
   ],
   "islandOverlays": {
     "flowerbed_9x9": [
-      { "file": "flowerbed_bridge_back.png", "rx": 0.37855, "ry": 0.13788, "rw": 0.13695, "rh": 0.09394, "depth": 4.6 },
-      { "file": "flowerbed_bridge_front.png", "rx": 0.45478, "ry": 0.22273, "rw": 0.05943, "rh": 0.0303, "depth": 6.0 }
+      { "file": "flowerbed_bridge_back.webp", "rx": 0.37855, "ry": 0.13788, "rw": 0.13695, "rh": 0.09394, "depth": 4.6 },
+      { "file": "flowerbed_bridge_front.webp", "rx": 0.45478, "ry": 0.22273, "rw": 0.05943, "rh": 0.0303, "depth": 6.0 }
     ],
     "forest_9x9": [
-      { "file": "forest_deer.png", "rx": 0.20413, "ry": 0.11818, "rw": 0.08269, "rh": 0.1303, "depth": 5.5 }
+      { "file": "forest_deer.webp", "rx": 0.20413, "ry": 0.11818, "rw": 0.08269, "rh": 0.1303, "depth": 5.5 }
     ],
     "oasis_9x9": [
-      { "file": "oasis_reeds_top.png", "rx": 0.61176, "ry": 0.21061, "rw": 0.05103, "rh": 0.10909, "depth": 7.3 },
-      { "file": "oasis_camel.png", "rx": 0.84173, "ry": 0.21061, "rw": 0.11047, "rh": 0.11288, "depth": 8.0 },
-      { "file": "oasis_reeds_right.png", "rx": 0.6938, "ry": 0.27197, "rw": 0.04651, "rh": 0.07348, "depth": 9.1 },
-      { "file": "oasis_fountain.png", "rx": 0.50775, "ry": 0.20758, "rw": 0.13695, "rh": 0.15, "depth": 9.8 },
-      { "file": "oasis_fox.png", "rx": 0.4199, "ry": 0.32424, "rw": 0.0969, "rh": 0.06364, "depth": 10.1 },
-      { "file": "oasis_reeds_front.png", "rx": 0.57494, "ry": 0.41212, "rw": 0.05362, "rh": 0.0697, "depth": 14.0 }
+      { "file": "oasis_reeds_top.webp", "rx": 0.61176, "ry": 0.21061, "rw": 0.05103, "rh": 0.10909, "depth": 7.3 },
+      { "file": "oasis_camel.webp", "rx": 0.84173, "ry": 0.21061, "rw": 0.11047, "rh": 0.11288, "depth": 8.0 },
+      { "file": "oasis_reeds_right.webp", "rx": 0.6938, "ry": 0.27197, "rw": 0.04651, "rh": 0.07348, "depth": 9.1 },
+      { "file": "oasis_fountain.webp", "rx": 0.50775, "ry": 0.20758, "rw": 0.13695, "rh": 0.15, "depth": 9.8 },
+      { "file": "oasis_fox.webp", "rx": 0.4199, "ry": 0.32424, "rw": 0.0969, "rh": 0.06364, "depth": 10.1 },
+      { "file": "oasis_reeds_front.webp", "rx": 0.57494, "ry": 0.41212, "rw": 0.05362, "rh": 0.0697, "depth": 14.0 }
     ],
     "oasis_8x8": [
-      { "file": "oasis_reeds_top.png", "rx": 0.61483, "ry": 0.22074, "rw": 0.04797, "rh": 0.10702, "depth": 7.48 },
-      { "file": "oasis_camel.png", "rx": 0.84448, "ry": 0.21906, "rw": 0.11047, "rh": 0.11204, "depth": 7.58 },
-      { "file": "oasis_reeds_right.png", "rx": 0.69622, "ry": 0.28261, "rw": 0.04506, "rh": 0.07023, "depth": 8.38 },
-      { "file": "oasis_fountain.png", "rx": 0.50727, "ry": 0.21572, "rw": 0.13953, "rh": 0.1505, "depth": 8.61 }
+      { "file": "oasis_reeds_top.webp", "rx": 0.61483, "ry": 0.22074, "rw": 0.04797, "rh": 0.10702, "depth": 7.48 },
+      { "file": "oasis_camel.webp", "rx": 0.84448, "ry": 0.21906, "rw": 0.11047, "rh": 0.11204, "depth": 7.58 },
+      { "file": "oasis_reeds_right.webp", "rx": 0.69622, "ry": 0.28261, "rw": 0.04506, "rh": 0.07023, "depth": 8.38 },
+      { "file": "oasis_fountain.webp", "rx": 0.50727, "ry": 0.21572, "rw": 0.13953, "rh": 0.1505, "depth": 8.61 }
     ]
   }
 }

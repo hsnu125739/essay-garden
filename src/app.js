@@ -7,13 +7,13 @@ import {
   calcPlantLevel,
   getDecorAvailability,
   hasStreakBrokenYesterday
-} from './engine.js?v=20261130b';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130b';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130b';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130b';
-import { bgManager } from './bg-manager.js?v=20261130b';
+} from './engine.js?v=20261130c';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130c';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130c';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130c';
+import { bgManager } from './bg-manager.js?v=20261130c';
 
-const ASSET_VER = '20261130b';
+const ASSET_VER = '20261130c';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const CARD_STYLES = [
@@ -53,7 +53,7 @@ function resolveEssayMeta(essay, uid, garden) {
 }
 
 function memoStyleAttr(card) {
-  return `--memo-img:url('./assets/card/${card.id}.png?v=${ASSET_VER}');--memo-bg:${card.bg};`;
+  return `--memo-img:url('./assets/card/${card.id}.webp?v=${ASSET_VER}');--memo-bg:${card.bg};`;
 }
 
 function renderCardPickerHtml(selectedId) {
@@ -70,7 +70,7 @@ function renderCardPickerHtml(selectedId) {
           const ringCls = isSel ? 'ring-2 ring-[#2b5e4e] ring-offset-1 scale-105' : 'opacity-80 hover:opacity-100';
           return `<button type="button" data-pick-card="${st.id}" title="${st.name}" aria-label="${st.name}" aria-pressed="${isSel}"
             class="h-8 flex-1 rounded-lg border border-[#d8cbb8] transition bg-no-repeat ${ringCls}"
-            style="background-image:url('./assets/card/${st.id}.png?v=${ASSET_VER}');background-size:100% auto;background-position:top center;background-color:${st.bg}"></button>`;
+            style="background-image:url('./assets/card/${st.id}.webp?v=${ASSET_VER}');background-size:100% auto;background-position:top center;background-color:${st.bg}"></button>`;
         }).join('')}
       </div>
     </div>`;
@@ -85,7 +85,7 @@ function bindCardPicker(rootEl, memoWrapEl, initialId, onChange) {
       const st = CARD_STYLE_MAP[nextId];
       if (!st) return;
       if (memoWrapEl) {
-        memoWrapEl.style.setProperty('--memo-img', `url('./assets/card/${st.id}.png?v=${ASSET_VER}')`);
+        memoWrapEl.style.setProperty('--memo-img', `url('./assets/card/${st.id}.webp?v=${ASSET_VER}')`);
         memoWrapEl.style.setProperty('--memo-bg', st.bg);
       }
       if (nameEl) nameEl.textContent = st.name;
@@ -799,7 +799,7 @@ function getSpriteRenderDims(spec, dims, spriteScaleConfig) {
 function getPlantSpriteSpec(sp, pState) {
   const st = pState.evalState || {};
   const stage = st.stage; // 'growing' | 'grown' | 'withering' | 'dead'
-  const fileName = sp.file || `${sp.id}_${sp.name}.png`;
+  const fileName = sp.file || `${sp.id}_${sp.name}.webp`;
 
   if (stage === 'grown') {
     const dir = st.isPerfect ? 'perfect' : 'Lv5';
@@ -821,7 +821,7 @@ function getPlantSpriteSpec(sp, pState) {
 function getDecorSpriteSpec(itemId) {
   const fallback = catalog?.decor?.[0] || { id: 'dec_bench', name: '暖木小長椅' };
   const dc = (store && store.decorMap && store.decorMap[itemId]) || fallback;
-  const fileName = dc.file || `${dc.id}_${dc.name}.png`;
+  const fileName = dc.file || `${dc.id}_${dc.name}.webp`;
   return { path: `./assets/decor/${fileName}`, itemId: dc.id, anchorY: dc.anchorY, offsetX: dc.offsetX };
 }
 
@@ -1074,7 +1074,7 @@ function renderIsometricIsland(evalData, options = {}) {
   const { standardSpriteWidth, tileWidth, maxAdjacentTiles } = config.spriteScale;
   const geom = getIslandGeometry(region.size, ISLAND_DIMS, tileWidth);
   const svg = `
-    <image href="./assets/islands/${theme}_${geom.N}x${geom.N}.png?v=${ASSET_VER}" x="${geom.islX.toFixed(1)}" y="${geom.islY.toFixed(1)}" width="${geom.islW.toFixed(1)}" height="${geom.islH.toFixed(1)}" preserveAspectRatio="none"/>`;
+    <image href="./assets/islands/${theme}_${geom.N}x${geom.N}.webp?v=${ASSET_VER}" x="${geom.islX.toFixed(1)}" y="${geom.islY.toFixed(1)}" width="${geom.islW.toFixed(1)}" height="${geom.islH.toFixed(1)}" preserveAspectRatio="none"/>`;
 
   const maxAdjacentWidth = tileWidth * maxAdjacentTiles;
   const byCoord = new Map();
@@ -2851,7 +2851,7 @@ function renderModal() {
             return `
             <div class="p-3 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
-                <img src="./assets/islands/${item.region.theme}_${Math.min(9, Math.max(5, item.region.size || 5))}x${Math.min(9, Math.max(5, item.region.size || 5))}.png?v=${ASSET_VER}" class="w-12 h-12 object-contain shrink-0"/>
+                <img src="./assets/islands/${item.region.theme}_${Math.min(9, Math.max(5, item.region.size || 5))}x${Math.min(9, Math.max(5, item.region.size || 5))}.webp?v=${ASSET_VER}" class="w-12 h-12 object-contain shrink-0"/>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="font-bold text-[#1d4237]">${item.region.month} ・ ${catalog.themes[item.region.theme]?.name}</span>
@@ -3041,7 +3041,7 @@ function renderModal() {
         <div class="space-y-2">
           ${Object.values(catalog.themes).map(t => `
             <button data-pick-month-theme="${t.id}" class="w-full p-3 rounded-2xl bg-white border border-[#e5dec9] hover:border-[#2b5e4e] flex items-center gap-3 text-left transition">
-              <img src="./assets/islands/${t.id}_5x5.png?v=${ASSET_VER}" class="w-14 h-14 object-contain shrink-0"/>
+              <img src="./assets/islands/${t.id}_5x5.webp?v=${ASSET_VER}" class="w-14 h-14 object-contain shrink-0"/>
               <div>
                 <div class="font-bold text-sm text-[#1d4237]">${t.name}</div>
                 <div class="text-[#786b5e] mt-0.5">${t.desc}</div>

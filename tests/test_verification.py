@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261130b"
+ASSET_VER = "20261130c"
 
 
 def load_text(name):
@@ -144,14 +144,14 @@ for th in themes:
         assert len(pool) > 0, f"Empty rollSeed pool for theme={th}, rarity={rar}"
 
 assets_root = os.path.join(ROOT_DIR, "assets")
-species_files = {sp.get("file") or f"{sp['id']}_{sp['name']}.png" for sp in species}
+species_files = {sp.get("file") or f"{sp['id']}_{sp['name']}.webp" for sp in species}
 for lv in ["Lv1", "Lv2", "Lv3", "Lv4", "Lv5", "perfect", "Lv1_wilt", "Lv2_wilt", "Lv3_wilt", "Lv4_wilt", "Lv1_dead", "Lv2_dead", "Lv3_dead", "Lv4_dead"]:
     s_dir = os.path.join(assets_root, "plants", lv)
-    s_files = {f for f in os.listdir(s_dir) if f.endswith(".png")}
+    s_files = {f for f in os.listdir(s_dir) if f.endswith(".webp")}
     missing = species_files - s_files
     assert not missing, f"Missing plant assets in plants/{lv}: {sorted(missing)}"
     for fname in species_files:
-        assert os.path.getsize(os.path.join(s_dir, fname)) > 1000, f"Corrupted plant asset: {lv}/{fname}"
+        assert os.path.getsize(os.path.join(s_dir, fname)) > 200, f"Corrupted plant asset: {lv}/{fname}"
 
 seen_decor_ids = set()
 assert len(cat["decor"]) == 30, f"Expected 30 decor items, got {len(cat['decor'])}"
@@ -165,14 +165,14 @@ for dc in cat["decor"]:
     assert dc.get("minSize") in (5, 6, 7, 8, 9), f"Invalid decor minSize on {did}: {dc.get('minSize')}"
     decor_counts[dc["theme"]] += 1
     parse_rule_py(dc.get("size"))
-    d_file = os.path.join(assets_root, "decor", dc.get("file") or f"{did}_{dc['name']}.png")
-    assert os.path.isfile(d_file) and os.path.getsize(d_file) > 1000, f"Missing decor asset: {d_file}"
+    d_file = os.path.join(assets_root, "decor", dc.get("file") or f"{did}_{dc['name']}.webp")
+    assert os.path.isfile(d_file) and os.path.getsize(d_file) > 200, f"Missing decor asset: {d_file}"
 assert decor_counts == {"common": 6, "flowerbed": 8, "forest": 8, "oasis": 8}, f"Unexpected decor theme counts: {decor_counts}"
 
 for th in themes:
     for sz in [5, 6, 7, 8, 9]:
-        i_file = os.path.join(assets_root, "islands", f"{th}_{sz}x{sz}.png")
-        assert os.path.isfile(i_file) and os.path.getsize(i_file) > 5000, f"Missing island asset: {i_file}"
+        i_file = os.path.join(assets_root, "islands", f"{th}_{sz}x{sz}.webp")
+        assert os.path.isfile(i_file) and os.path.getsize(i_file) > 2000, f"Missing island asset: {i_file}"
 
 island_overlays = cat.get("islandOverlays", {})
 assert isinstance(island_overlays, dict) and len(island_overlays) > 0, "catalog.json must define islandOverlays"
@@ -182,7 +182,7 @@ for ov_key, ov_items in island_overlays.items():
     assert isinstance(ov_items, list) and len(ov_items) > 0, f"Empty islandOverlays list for {ov_key}"
     for ov in ov_items:
         ov_path = os.path.join(assets_root, "islands", "overlays", ov["file"])
-        assert os.path.isfile(ov_path) and os.path.getsize(ov_path) > 500, f"Missing island overlay asset: {ov_path}"
+        assert os.path.isfile(ov_path) and os.path.getsize(ov_path) > 200, f"Missing island overlay asset: {ov_path}"
         assert 0.0 <= ov["rx"] <= 1.0 and 0.0 <= ov["ry"] <= 1.0, f"Invalid overlay origin on {ov_key}/{ov['file']}"
         assert 0.0 < ov["rw"] <= 1.0 and 0.0 < ov["rh"] <= 1.0, f"Invalid overlay size on {ov_key}/{ov['file']}"
         assert isinstance(ov["depth"], (int, float)) and ov["depth"] > 0, f"Invalid overlay depth on {ov_key}/{ov['file']}"
@@ -210,6 +210,7 @@ print("[1/4] STATIC_AND_ASSET_CONTRACTS_PASSED")
 # ============================================================================
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/json", ".json")
+mimetypes.add_type("image/webp", ".webp")
 
 
 class NoCacheStaticHandler(http.server.SimpleHTTPRequestHandler):
@@ -1069,7 +1070,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="networkidle")
-        e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.png"]', timeout=3000)
+        e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.webp"]', timeout=3000)
         ov9_check = e2e_page.evaluate("""async () => {
           const imgs = [...document.querySelectorAll('#home-island-svg image')];
           const hrefs = imgs.map(el => el.getAttribute('href') || '');
@@ -1083,7 +1084,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
             ovCount: ovImgs.length,
             okAll: okAll.every(Boolean),
             idxBack: hrefs.findIndex(h => h.includes('/oa_e1_')),
-            idxFountain: hrefs.findIndex(h => h.includes('oasis_fountain.png')),
+            idxFountain: hrefs.findIndex(h => h.includes('oasis_fountain.webp')),
             idxFront: hrefs.findIndex(h => h.includes('/oa_c1_'))
           };
         }""")
@@ -1099,7 +1100,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="networkidle")
-        e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.png"]', timeout=3000)
+        e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.webp"]', timeout=3000)
         ov8_check = e2e_page.evaluate("""async () => {
           const ovImgs = [...document.querySelectorAll('#home-island-svg [data-island-overlay]')];
           const okAll = await Promise.all(ovImgs.map(async el => {
