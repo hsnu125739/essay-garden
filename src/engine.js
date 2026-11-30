@@ -397,11 +397,16 @@ export function computePriorityBanner({ garden, user, evalActive, todayKey, conf
       p => p.evalState?.stage === 'dead' && canRescuePlantByMakeUp(p, baseDays, todayKey, garden.type)
     ).length;
     if (hasStreakBrokenYesterday(user.streak, todayKey) || rescuableDead > 0) {
+      const recoveredCount = (user.streak?.prevCount || 0) + 2;
+      let makeupText = `昨天沒寫隨筆！可花 ${makeUpInfo.cost} 能量補寫昨天，保住連續天數與植物成長進度`;
+      if (rescuableDead > 0) {
+        makeupText = `有 ${rescuableDead} 株植物剛枯死！今天可花 ${makeUpInfo.cost} 能量補寫昨天立即救活`;
+      } else if (user.streak?.lastDay === todayKey) {
+        makeupText = `昨天斷簽了！今天內仍可花 ${makeUpInfo.cost} 能量補寫昨天，將連續天數救回為 ${recoveredCount} 天`;
+      }
       return {
         type: 'makeup',
-        text: rescuableDead > 0
-          ? `有 ${rescuableDead} 株植物剛枯死！今天可花 ${makeUpInfo.cost} 能量補寫昨天立即救活`
-          : `昨天沒寫隨筆！可花 ${makeUpInfo.cost} 能量補寫昨天，保住連續天數與植物成長進度`,
+        text: makeupText,
         action: 'makeup'
       };
     }

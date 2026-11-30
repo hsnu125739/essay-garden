@@ -1359,6 +1359,14 @@ eq(augEssays2.length, 1, 'cached 1 Aug essay');
 const callsAfterAug = backend.calls.filter((c) => c.action === 'getEssaysByMonth').length;
 eq(callsAfterAug - callsBeforeAug, 1, 'getEssaysByMonth called only once for 2026-08');
 
+// P0-1 回歸：syncBootstrap 僅涵蓋近 2 個月，須清除已被淘汰之歷史月份標記以便再次補抓
+await storeA.syncBootstrap();
+assert.equal(Boolean(storeA.state.loadedEssayMonths['2026-08']), false, 'syncBootstrap clears evicted month from loadedEssayMonths');
+const augEssays3 = await storeA.ensureEssayMonthLoaded('2026-08');
+eq(augEssays3.length, 1, 're-fetches evicted Aug essay after bootstrap');
+const callsAfterReboot = backend.calls.filter((c) => c.action === 'getEssaysByMonth').length;
+eq(callsAfterReboot - callsAfterAug, 1, 'getEssaysByMonth re-called once after bootstrap');
+
 // 雲端背景主題購買、跨裝置同步與樂觀切換回滾
 eq(storeA.getUnlockedBgThemes(), ['morning'], 'init cloud unlockedBgThemes');
 eq(storeA.getActiveBgTheme(), 'morning', 'init cloud activeBgTheme');

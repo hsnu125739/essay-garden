@@ -12,7 +12,7 @@ import {
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions
-} from './engine.js?v=20261129b';
+} from './engine.js?v=20261130a';
 import {
   createMemoryStorage,
   DEMO_ESSAY_ID,
@@ -22,8 +22,8 @@ import {
   applyDemoEssayReaction,
   readPreferredCardStyle,
   writePreferredCardStyle
-} from './store.js?v=20261129b';
-import { CloudClient } from './cloud-client.js?v=20261129b';
+} from './store.js?v=20261130a';
+import { CloudClient } from './cloud-client.js?v=20261130a';
 
 export { CARD_STYLE_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
@@ -385,7 +385,7 @@ export class CloudGardenStore {
     const normalizedEssays = (data.essays || []).map((e) => this._normalizeEssay(e, memberDirectory));
     const personalEssays = [];
     const groupEssays = [];
-    const loadedEssayMonths = { ...(this.state?.loadedEssayMonths || {}) };
+    const loadedEssayMonths = {};
     const activeTz = (groupDto && groupDto.timezone) || tz;
     const bootTodayKey = getGameDayKey(this.nowMs(), activeTz, this.config.dayBoundaryHour);
     let [by, bm] = bootTodayKey.slice(0, 7).split('-').map(Number);

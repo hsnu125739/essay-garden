@@ -5,14 +5,15 @@ import {
   getRarityProbabilities,
   computeNeighborAdjustedScales,
   calcPlantLevel,
-  getDecorAvailability
-} from './engine.js?v=20261129b';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261129b';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261129b';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261129b';
-import { bgManager } from './bg-manager.js?v=20261129b';
+  getDecorAvailability,
+  hasStreakBrokenYesterday
+} from './engine.js?v=20261130a';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130a';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130a';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130a';
+import { bgManager } from './bg-manager.js?v=20261130a';
 
-const ASSET_VER = '20261129b';
+const ASSET_VER = '20261130a';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const CARD_STYLES = [
@@ -162,12 +163,18 @@ async function runLockedAction(btnEl, loadingLabel, actionFn, onError = null) {
 
 function syncMonthTransition() {
   const monthTransition = store.checkMonthTransition();
-  if (monthTransition?.needsPersonalThemePick && ui.activeModal !== 'theme_picker') {
+  if (monthTransition?.needsPersonalThemePick) {
     ui.activeModal = 'theme_picker';
     ui.modalData = { month: monthTransition.month };
-  } else if (monthTransition?.autoResolvedGroupTheme) {
-    const tName = catalog.themes[monthTransition.autoResolvedGroupTheme]?.name;
-    showToast(`新月份開始！團體區域已定案為「${tName}」`);
+  } else {
+    if (ui.activeModal === 'theme_picker') {
+      ui.activeModal = null;
+      ui.modalData = null;
+    }
+    if (monthTransition?.autoResolvedGroupTheme) {
+      const tName = catalog.themes[monthTransition.autoResolvedGroupTheme]?.name;
+      showToast(`新月份開始！團體區域已定案為「${tName}」`);
+    }
   }
 }
 
@@ -713,11 +720,20 @@ function initReactionTrayHandlers(appContainer = document.getElementById('app-co
   });
 }
 
+function syncToastOffset() {
+  const el = document.getElementById('toast-bar');
+  if (!el || el.classList.contains('hidden')) return;
+  const banner = document.getElementById('priority-banner');
+  const bannerVisible = banner && !banner.classList.contains('hidden') && banner.offsetHeight > 0;
+  el.style.top = bannerVisible ? `${banner.offsetHeight + 8}px` : '';
+}
+
 function showToast(msg) {
   const el = document.getElementById('toast-bar');
   if (el) {
     el.textContent = msg;
     el.classList.remove('hidden');
+    syncToastOffset();
     clearTimeout(showToast._timer);
     showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
   }
@@ -1550,6 +1566,7 @@ function renderScreen() {
   } else {
     bannerEl.classList.add('hidden');
   }
+  syncToastOffset();
 
   // 2. 切換首頁、所有隨筆頁與全螢幕花園
   const isGroup = activeGarden.type === 'group';
@@ -1590,24 +1607,22 @@ function renderScreen() {
     renderedEssayMap.clear();
     homeEssays.forEach(e => renderedEssayMap.set(e.id, e));
 
+    const tailBtnHtml = `
+      <button type="button" id="btn-all-essays-tail" data-all-essays-tail="1" class="shrink-0 w-[34%] h-[clamp(196px,31vh,264px)] sky-card rounded-2xl border-dashed border-[#2b5e4e]/45 px-2.5 flex flex-col items-center justify-center gap-2 text-center hover:bg-[#fffdf8]/95 cursor-pointer">
+        <span data-tail-arrow class="w-9 h-9 rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
+        <span data-tail-label class="text-xs font-bold text-[#1d4237] leading-snug">向左滑動<br/>查看全部</span>
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#f6f0e4] text-[#5c5046] border border-[#e5dec9]">共 ${allEssays.length} 則</span>
+      </button>`;
     let cardsHtml = '';
     if (allEssays.length === 0) {
       cardsHtml = `
-        <button type="button" data-empty-write="1" class="w-full h-[clamp(196px,31vh,264px)] rounded-2xl sky-card border-dashed border-[#628b78]/50 px-4 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[#fffdf8]/95 transition">
+        <button type="button" data-empty-write="1" class="flex-1 min-w-[60%] h-[clamp(196px,31vh,264px)] rounded-2xl sky-card border-dashed border-[#628b78]/50 px-4 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[#fffdf8]/95 transition">
           ${icon('sprout', 'w-5 h-5 text-[#2b5e4e]')}
           <span class="text-xs font-bold text-[#1d4237]">還沒有隨筆紀錄</span>
           <span class="text-xs text-[#786b5e]">點擊上方輸入框寫下今天的第一篇隨筆吧</span>
-        </button>`;
+        </button>${tailBtnHtml}`;
     } else {
-      cardsHtml = homeEssays.map((e, idx) => renderEssayCardHtml(e, idx, { uid, user, todayKey, garden: activeGarden, compact: false })).join('');
-      if (allEssays.length > config.homeEssayLimit) {
-        cardsHtml += `
-          <button type="button" id="btn-all-essays-tail" data-all-essays-tail="1" class="shrink-0 w-[34%] h-[clamp(196px,31vh,264px)] sky-card rounded-2xl border-dashed border-[#2b5e4e]/45 px-2.5 flex flex-col items-center justify-center gap-2 text-center hover:bg-[#fffdf8]/95 cursor-pointer">
-            <span data-tail-arrow class="w-9 h-9 rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
-            <span data-tail-label class="text-xs font-bold text-[#1d4237] leading-snug">向左滑動<br/>查看全部</span>
-            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#f6f0e4] text-[#5c5046] border border-[#e5dec9]">共 ${allEssays.length} 則</span>
-          </button>`;
-      }
+      cardsHtml = homeEssays.map((e, idx) => renderEssayCardHtml(e, idx, { uid, user, todayKey, garden: activeGarden, compact: false })).join('') + tailBtnHtml;
     }
     carousel.innerHTML = cardsHtml;
 
@@ -1876,7 +1891,9 @@ function handleGardenCellClick(gardenId, evalData, x, y) {
     runLockedAction(null, null, async () => {
       if (mode.type === 'seed' || mode.type === 'limited') {
         await store.plantSeed(mode.id, x, y, mode.type === 'limited');
-        showToast('成功種下幼苗！寫隨筆即可推進成長天數');
+        showToast(mode.type === 'limited'
+          ? '已種下里程碑限定植物！永久完美綻放'
+          : '成功種下幼苗！寫隨筆即可推進成長天數');
       } else if (mode.type === 'decor') {
         await store.buyAndPlaceDecor(gardenId, region.id, mode.id, x, y);
         showToast('裝飾擺放完成！');
@@ -2051,6 +2068,15 @@ function renderModal() {
     const isGroup = garden.type === 'group';
     const makeUp = store.canMakeUpYesterday();
     const isMakeUpMode = ui.modalData?.mode === 'makeup';
+    const todayKey = store.currentDayKey(garden);
+    const gDay = garden.days[todayKey] || { seedsGiven: 0 };
+    const isSeedCapReached = !isMakeUpMode && (gDay.seedsGiven || 0) >= config.dailySeedCap;
+    const evalActive = store.getEvaluatedRegion(garden.id, garden.activeRegionId);
+    const hasRescuablePlant = Boolean(evalActive?.plantsWithState?.some((p) =>
+      p.evalState?.stage === 'withering' ||
+      (p.evalState?.stage === 'dead' && store.canRescuePlantByMakeUp(garden.id, p))
+    ));
+    const showMakeUpHint = !isMakeUpMode && makeUp.available && (hasStreakBrokenYesterday(user.streak, todayKey) || hasRescuablePlant);
     const draftContent = ui.modalData?.draftContent || '';
     const draftPrivate = Boolean(ui.modalData?.draftPrivate);
     let selectedCardId = store.getPreferredCardStyle();
@@ -2058,7 +2084,9 @@ function renderModal() {
     const editorTitle = isMakeUpMode ? `補寫昨日隨筆（${makeUp.yesterdayKey}）` : '撰寫今日隨筆';
     const placeholderText = isMakeUpMode
       ? `補寫昨天的隨筆想法（至少 ${config.minWords} 字即可完成補寫）...`
-      : `寫下今天的隨筆想法（至少 ${config.minWords} 字即可獲得種子，字數越多稀有度越高）...`;
+      : (isSeedCapReached
+        ? `寫下今天的隨筆想法（今日 ${config.dailySeedCap} 顆種子名額已滿，滿 ${config.minWords} 字每 ${config.overflowWordsPerEnergy} 字可轉換 1 能量）...`
+        : `寫下今天的隨筆想法（至少 ${config.minWords} 字即可獲得種子，字數越多稀有度越高）...`);
     const submitBtnCls = isMakeUpMode
       ? 'px-5 py-2 rounded-xl bg-[#df8a2b] text-[#fffdf8] text-sm font-bold shadow-sm hover:bg-[#c87119] transition'
       : 'px-5 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] text-sm font-bold shadow-sm hover:bg-[#1d4237] transition';
@@ -2070,7 +2098,7 @@ function renderModal() {
           <h3 class="font-bold text-base text-[#1d4237] flex items-center gap-1.5">${icon('quill', 'w-4 h-4')}<span>${editorTitle}</span></h3>
           <button type="button" id="modal-close" class="text-[#786b5e] hover:text-[#382e26] text-xs font-semibold px-2 py-1">關閉</button>
         </div>
-        ${!isMakeUpMode && makeUp.available ? `
+        ${showMakeUpHint ? `
           <div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs text-amber-900">
             <span>昨天尚未寫隨筆！建議先補寫昨天以保住連續倍率與植物</span>
             <button type="button" id="btn-editor-makeup" class="px-3 py-1 rounded-xl bg-[#df8a2b] text-white font-semibold shrink-0 ml-2">補寫 (${makeUp.cost} 能量)</button>
@@ -2081,16 +2109,18 @@ function renderModal() {
         </div>
 
         <div class="bg-[#f6f0e4] rounded-2xl p-3 space-y-2 text-xs">
-          <div class="flex items-center justify-between">
-            <span id="live-word-count" class="font-bold text-[#1d4237]"></span>
-            <span class="text-[#786b5e]">${isMakeUpMode ? `持有能量：${user.energy}` : `保底累積：${user.pity} / ${config.pityThreshold}`}</span>
+          <div class="flex items-center justify-between gap-2">
+            <span id="live-word-count" class="font-bold text-[#1d4237] whitespace-nowrap"></span>
+            <span class="text-[#786b5e] whitespace-nowrap shrink-0">${isMakeUpMode ? `持有能量：${user.energy}` : (isSeedCapReached ? `今日種子：${config.dailySeedCap}/${config.dailySeedCap} 已滿` : `保底累積：${user.pity} / ${config.pityThreshold}`)}</span>
           </div>
           ${isMakeUpMode ? `
             <div class="text-[#786b5e]">補寫昨日隨筆可恢復連續天數與植物成長狀態（補寫無種子與能量獎勵）</div>
+          ` : (isSeedCapReached ? `
+            <div class="text-[#786b5e]">今日 ${config.dailySeedCap} 顆種子名額已滿，本篇每 ${config.overflowWordsPerEnergy} 字轉換為 1 能量（仍可推進連簽與植物成長）</div>
           ` : `
             <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-[#e5dec9]" id="prob-bar"></div>
             <div class="grid grid-cols-4 gap-1 text-center text-[#5c5046]" id="prob-labels"></div>
-          `}
+          `)}
         </div>
 
         <div class="flex items-center ${isGroup ? 'justify-between' : 'justify-end'} pt-1">
@@ -2115,6 +2145,12 @@ function renderModal() {
         document.getElementById('live-word-count').textContent = w < config.minWords
           ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
           : `目前字數：${w} 字（可完成補寫！）`;
+        return;
+      }
+      if (isSeedCapReached) {
+        document.getElementById('live-word-count').textContent = w < config.minWords
+          ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
+          : `目前 ${w} 字（轉 +${Math.floor(w / config.overflowWordsPerEnergy)} 能量）`;
         return;
       }
       document.getElementById('live-word-count').textContent = w < config.minWords
@@ -2257,21 +2293,20 @@ function renderModal() {
           <div id="edit-memo-wrap" class="memo-note w-full pt-[26%] pb-[11%] px-[17px]" style="${memoStyleAttr(initCard)}">
             <textarea id="edit-essay-text" rows="5" class="w-full bg-transparent text-sm text-[#382e26] leading-relaxed resize-none focus:outline-none select-text text-justify [text-align-last:left]">${escapeHtml(e.content)}</textarea>
           </div>
-          <div class="flex items-center justify-between gap-2 text-xs pt-1">
+          <div class="flex items-center justify-between flex-wrap gap-2 text-xs pt-1">
             <div class="flex items-center gap-2">
               ${isGroup ? `
-                <label class="flex items-center gap-1.5 text-[#5c5046] cursor-pointer select-none">
+                <label class="flex items-center gap-1.5 text-[#5c5046] cursor-pointer select-none whitespace-nowrap shrink-0">
                   <input type="checkbox" id="edit-essay-priv" ${e.private ? 'checked' : ''}/>
                   <span>私密隨筆</span>
                 </label>` : ''}
               ${modalReactBtnHtml}
-              <span class="text-xs text-[#786b5e] select-none">← 長按可以選擇不同回應</span>
             </div>
-            <button type="button" id="btn-save-essay" class="px-4 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">儲存修改（不重算獎勵）</button>
+            <button type="button" id="btn-save-essay" class="px-4 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold whitespace-nowrap shrink-0">儲存修改（不重算獎勵）</button>
           </div>
         ` : `
           <div class="memo-note w-full pt-[26%] pb-[12%] px-[17px] text-sm text-[#382e26]" style="${memoStyleAttr(initCard)}"><p class="whitespace-pre-wrap leading-relaxed select-text text-justify [text-align-last:left]">${escapeHtml(e.content)}</p></div>
-          ${!hideReactions ? `<div class="flex items-center justify-between text-xs text-[#5c5046] pt-1"><span class="select-none">給予心情反應（長按可選更多）</span>${modalReactBtnHtml}</div>` : ''}
+          ${!hideReactions ? `<div class="flex items-center justify-end text-xs pt-1">${modalReactBtnHtml}</div>` : ''}
         `)}
       </div>`;
     if (isDemo) {
@@ -2317,6 +2352,8 @@ function renderModal() {
     const st = plant.evalState;
     const isMine = plant.plantedBy === uid;
     const planterName = store.getMemberDisplayName(plant.plantedBy);
+    const canMakeUp = store.canMakeUpYesterday().available;
+    const canRescueDead = store.canRescuePlantByMakeUp(gardenId, plant);
 
     const stageLabel = {
       growing: `成長中 Lv${st.level}（已累積 ${st.progress} / ${plant.requiredDays} 天）`,
@@ -2351,18 +2388,18 @@ function renderModal() {
         </div>
 
         ${regionStatus !== 'snapshot' ? `
-          <div class="flex flex-wrap gap-2 pt-1">
+          <div class="grid grid-cols-2 gap-2 pt-1">
             ${st.stage === 'withering' ? `
-              <button id="btn-plant-write-rescue" class="flex-1 py-2.5 rounded-xl bg-[#2b5e4e] text-white font-bold">立即寫隨筆恢復</button>
-              ${store.canMakeUpYesterday().available ? `<button id="btn-plant-makeup" class="flex-1 py-2.5 rounded-xl bg-[#df8a2b] text-white font-bold">補寫昨天保 Perfect (${config.makeUpCost} 能量)</button>` : ''}
+              <button id="btn-plant-write-rescue" class="${canMakeUp ? '' : 'col-span-2 '}py-2.5 px-2 rounded-xl bg-[#2b5e4e] text-white font-bold">立即寫隨筆恢復</button>
+              ${canMakeUp ? `<button id="btn-plant-makeup" class="py-2.5 px-2 rounded-xl bg-[#df8a2b] text-white font-bold">補寫昨天保 Perfect (${config.makeUpCost} 能量)</button>` : ''}
             ` : ''}
             ${st.stage === 'dead' ? `
-              ${store.canRescuePlantByMakeUp(gardenId, plant) ? `<button id="btn-plant-makeup" class="flex-1 py-2.5 rounded-xl bg-[#df8a2b] text-white font-bold">補寫昨天救活 (${config.makeUpCost} 能量)</button>` : ''}
-              <button id="btn-plant-clear" class="flex-1 py-2.5 rounded-xl bg-rose-700 text-white font-bold">清除枯枝 (${config.clearWitheredCost} 能量)</button>
+              ${canRescueDead ? `<button id="btn-plant-makeup" class="py-2.5 px-2 rounded-xl bg-[#df8a2b] text-white font-bold">補寫昨天救活 (${config.makeUpCost} 能量)</button>` : ''}
+              <button id="btn-plant-clear" class="${canRescueDead ? '' : 'col-span-2 '}py-2.5 px-2 rounded-xl bg-rose-700 text-white font-bold">清除枯枝 (${config.clearWitheredCost} 能量)</button>
             ` : ''}
             ${isMine ? `
-              <button id="btn-plant-move" class="flex-1 py-2.5 px-3.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">移動位置</button>
-              <button id="btn-plant-flip" class="flex-1 py-2.5 px-3.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">改變方向</button>
+              <button id="btn-plant-move" class="py-2.5 px-3 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">移動位置</button>
+              <button id="btn-plant-flip" class="py-2.5 px-3 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">改變方向</button>
             ` : ''}
           </div>
         ` : `<div class="text-center text-[#786b5e]">（唯讀快照區域）</div>`}
@@ -2787,18 +2824,30 @@ function renderModal() {
         </div>
 
         <div class="space-y-2">
-          ${allRegions.map(item => `
+          ${allRegions.map(item => {
+            const isSnap = item.region.status === 'snapshot';
+            const isGrp = store.state.gardens[item.gardenId]?.type === 'group';
+            const scopeLabel = isSnap
+              ? (item.region.name || item.gardenName || '團體快照')
+              : (isGrp ? `團體・${item.gardenName}` : '個人');
+            const scopeCls = isSnap
+              ? 'bg-amber-100 text-amber-800'
+              : (isGrp ? 'bg-[#2b5e4e]/12 text-[#1d4237]' : 'bg-[#f6f0e4] text-[#5c5046]');
+            return `
             <div class="p-3 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5">
-                <img src="./assets/islands/${item.region.theme}_${Math.min(9, Math.max(5, item.region.size || 5))}x${Math.min(9, Math.max(5, item.region.size || 5))}.png?v=${ASSET_VER}" class="w-12 h-12 object-contain"/>
-                <div>
-                  <div class="font-bold text-[#1d4237]">${item.region.month} ・ ${catalog.themes[item.region.theme]?.name}</div>
-                  <div class="text-[#786b5e]">${item.region.status === 'snapshot' ? '退出團體唯讀快照' : (item.region.status === 'archived' ? '封存月份' : '當月活動中')} ・ ${item.region.size}×${item.region.size} 格</div>
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="./assets/islands/${item.region.theme}_${Math.min(9, Math.max(5, item.region.size || 5))}x${Math.min(9, Math.max(5, item.region.size || 5))}.png?v=${ASSET_VER}" class="w-12 h-12 object-contain shrink-0"/>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-[#1d4237]">${item.region.month} ・ ${catalog.themes[item.region.theme]?.name}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${scopeCls}">${escapeHtml(scopeLabel)}</span>
+                  </div>
+                  <div class="text-[#786b5e]">${isSnap ? '退出團體唯讀快照' : (item.region.status === 'archived' ? '封存月份' : '當月活動中')} ・ ${item.region.size}×${item.region.size} 格</div>
                 </div>
               </div>
               <button data-view-gid="${item.gardenId}" data-view-rid="${item.region.id}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold shrink-0">切換檢視</button>
-            </div>
-          `).join('')}
+            </div>`;
+          }).join('')}
         </div>
       </div>`;
 
@@ -3399,7 +3448,7 @@ async function boot() {
   window.__renderApp = renderApp;
 
   // 首屏立即渲染（若有 localStorage 快取則 < 300ms 秒開首繪，無須等待 GAS 回應）
-  syncMonthTransition();
+  if (!store.isCloud) syncMonthTransition();
   renderApp();
 
   // 背景同步雲端最新狀態（Stale-While-Revalidate）
