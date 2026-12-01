@@ -168,6 +168,7 @@
       z-index: 1;
     }
     #modal-box #modal-close {
+      position: relative;
       width: 28px;
       height: 28px;
       padding: 0;
@@ -183,11 +184,23 @@
       flex-shrink: 0;
       transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
     }
+    #modal-box #modal-close::before,
     #modal-box #modal-close::after {
-      content: "\00D7";
-      font-size: 18px;
-      line-height: 1;
-      font-weight: 500;
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 11px;
+      height: 1.7px;
+      border-radius: 9999px;
+      background: currentColor;
+      transform-origin: center;
+    }
+    #modal-box #modal-close::before {
+      transform: translate(-50%, -50%) rotate(45deg);
+    }
+    #modal-box #modal-close::after {
+      transform: translate(-50%, -50%) rotate(-45deg);
     }
     #modal-box #modal-close:hover {
       background: #e9dfc9;
@@ -456,6 +469,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261202d"></script>
+  <script type="module" src="./src/app.js?v=20261202e"></script>
 </body>
 </html>

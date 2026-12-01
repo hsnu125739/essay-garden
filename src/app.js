@@ -15,18 +15,18 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261202d';
-import { DEMO_ESSAY_ID } from './store.js?v=20261202d';
-import { createGardenStore } from './cloud-store.js?v=20261202d';
-import { bgManager } from './bg-manager.js?v=20261202d';
+} from './engine.js?v=20261202e';
+import { DEMO_ESSAY_ID } from './store.js?v=20261202e';
+import { createGardenStore } from './cloud-store.js?v=20261202e';
+import { bgManager } from './bg-manager.js?v=20261202e';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261202d';
-import { createReactionTray } from './reaction-tray.js?v=20261202d';
+} from './island-stage.js?v=20261202e';
+import { createReactionTray } from './reaction-tray.js?v=20261202e';
 
-const ASSET_VER = '20261202d';
+const ASSET_VER = '20261202e';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -1294,8 +1294,17 @@ function renderModal() {
 
         <div class="bg-[#f6f0e4] rounded-2xl p-3 space-y-2 text-xs">
           <div class="flex items-center justify-between gap-2">
-            <span id="live-word-count" class="font-bold text-[#1d4237] whitespace-nowrap"></span>
-            <span class="text-[#786b5e] whitespace-nowrap shrink-0">${isMakeUpMode ? `持有能量：${user.energy}` : (isSeedCapReached ? `今日種子：${dailyCap}/${dailyCap} 已滿` : `保底累積：${user.pity} / ${config.pityThreshold}`)}</span>
+            <span id="live-word-count" class="inline-flex items-center gap-1.5 min-w-0 font-bold text-[#1d4237] whitespace-nowrap"></span>
+            <div class="inline-flex items-center gap-1.5 shrink-0 text-[11px] text-[#786b5e] whitespace-nowrap tabular-nums">
+              ${isMakeUpMode ? `<span>持有能量 ${user.energy}</span>` : (isSeedCapReached ? `<span>今日種子 ${dailyCap}/${dailyCap} 已滿</span>` : `
+                <span>保底 ${user.pity}/${config.pityThreshold}</span>
+                <span class="text-[#c9bea6]" aria-hidden="true">・</span>
+                <button type="button" id="btn-toggle-prob-detail" aria-expanded="false" class="font-semibold text-[#2b5e4e] hover:text-[#1d4237] transition inline-flex items-center gap-0.5">
+                  <span>詳情</span>
+                  <span data-prob-caret>▾</span>
+                </button>
+              `)}
+            </div>
           </div>
           ${isMakeUpMode ? `
             <div class="text-[#786b5e]">補寫昨日隨筆可恢復連續天數與植物成長狀態（補寫無種子與能量獎勵）</div>
@@ -1303,17 +1312,10 @@ function renderModal() {
             <div class="text-[#786b5e]">今日 ${dailyCap} 顆種子名額已滿，本篇每 ${config.overflowWordsPerEnergy} 字轉換為 1 能量（單篇上限 +${config.maxOverflowEnergyPerEssay ?? 10}，仍可推進連簽與植物成長）</div>
           ` : `
             <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-[11px]">
-                <span id="inspiration-stage-label" class="font-semibold text-[#2b5e4e]"></span>
-                <button type="button" id="btn-toggle-prob-detail" aria-expanded="false" class="text-[11px] font-semibold text-[#628b78] hover:text-[#1d4237] transition inline-flex items-center gap-0.5">
-                  <span>機率詳情</span>
-                  <span data-prob-caret>▾</span>
-                </button>
-              </div>
-              <div class="w-full h-2 rounded-full overflow-hidden bg-[#e7decb]">
+              <div id="inspiration-bar-wrap" class="w-full h-2 rounded-full overflow-hidden bg-[#e7decb]">
                 <div id="inspiration-bar-fill" class="h-full rounded-full transition-all duration-300" style="width:0%; background:linear-gradient(90deg, #9ec5ab 0%, #4b8f74 62%, #d49b42 100%);"></div>
               </div>
-              <div id="prob-detail-panel" class="hidden pt-2 mt-1 border-t border-[#e5dec9]/80 space-y-1.5">
+              <div id="prob-detail-panel" class="hidden space-y-1.5">
                 <div class="w-full h-2 rounded-full overflow-hidden flex bg-[#e5dec9]" id="prob-bar"></div>
                 <div class="grid grid-cols-4 gap-1 text-center text-[11px] text-[#5c5046] tabular-nums" id="prob-labels"></div>
               </div>
@@ -1337,10 +1339,12 @@ function renderModal() {
     });
 
     const toggleProbBtn = document.getElementById('btn-toggle-prob-detail');
+    const inspirationBarWrap = document.getElementById('inspiration-bar-wrap');
     const probDetailPanel = document.getElementById('prob-detail-panel');
-    if (toggleProbBtn && probDetailPanel) {
+    if (toggleProbBtn && inspirationBarWrap && probDetailPanel) {
       toggleProbBtn.onclick = () => {
         const willShow = probDetailPanel.classList.contains('hidden');
+        inspirationBarWrap.classList.toggle('hidden', willShow);
         probDetailPanel.classList.toggle('hidden', !willShow);
         toggleProbBtn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
         const caret = toggleProbBtn.querySelector('[data-prob-caret]');
@@ -1349,32 +1353,30 @@ function renderModal() {
     }
 
     const input = document.getElementById('essay-input');
+    const wordCountEl = document.getElementById('live-word-count');
+    const renderWordBadge = (w, badgeText, ready) => {
+      const badgeCls = ready ? 'bg-[#2b5e4e]/12 text-[#2b5e4e]' : 'bg-[#ebe2cf] text-[#6d5f52]';
+      wordCountEl.innerHTML = `<span>${w} 字</span><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeCls}">${badgeText}</span>`;
+    };
     const updateWordStats = () => {
       const w = countEssayWords(input.value);
       if (isMakeUpMode) {
-        document.getElementById('live-word-count').textContent = w < config.minWords
-          ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
-          : `目前字數：${w} 字（可完成補寫！）`;
+        renderWordBadge(w, w < config.minWords ? `還差 ${config.minWords - w} 字` : '可補寫', w >= config.minWords);
         return;
       }
       if (isSeedCapReached) {
-        document.getElementById('live-word-count').textContent = w < config.minWords
-          ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
-          : `目前 ${w} 字（轉 +${calcOverflowEnergy(w, config)} 能量）`;
+        renderWordBadge(w, w < config.minWords ? `還差 ${config.minWords - w} 字` : `轉 +${calcOverflowEnergy(w, config)} 能量`, w >= config.minWords);
         return;
       }
-      document.getElementById('live-word-count').textContent = w < config.minWords
-        ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
-        : `目前字數：${w} 字（可獲得種子！）`;
 
       const capEnd = config.rarityFormula.offset + config.rarityFormula.cap;
       const pct = w < config.minWords
         ? Math.max(4, (w / Math.max(1, config.minWords)) * 18)
         : 18 + Math.min(1, Math.max(0, w - config.rarityFormula.offset) / Math.max(1, config.rarityFormula.cap)) * 82;
-      const stageLabel = w < config.minWords
-        ? '靈感醞釀中（達 10 字即可發芽）'
-        : (w < 30 ? '微光靈感・初綻花苞' : (w < 60 ? '暖風滋養・稀有花影晃動' : (w < capEnd ? '繁花綻放・史詩氣息濃厚' : '奇蹟滿盈・靈感飽滿')));
-      document.getElementById('inspiration-stage-label').textContent = stageLabel;
+      const stageBadge = w < config.minWords
+        ? `還差 ${config.minWords - w} 字`
+        : (w < 30 ? '微光靈感' : (w < 60 ? '暖風滋養' : (w < capEnd ? '繁花綻放' : '奇蹟滿盈')));
+      renderWordBadge(w, stageBadge, w >= config.minWords);
       document.getElementById('inspiration-bar-fill').style.width = `${pct.toFixed(1)}%`;
 
       const probs = getRarityProbabilities(Math.max(w, config.minWords), config);
