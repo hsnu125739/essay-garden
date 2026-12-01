@@ -17,13 +17,13 @@ import {
   getDailySeedCap,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261201a';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201a';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201a';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201a';
-import { bgManager } from './bg-manager.js?v=20261201a';
+} from './engine.js?v=20261201b';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201b';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201b';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201b';
+import { bgManager } from './bg-manager.js?v=20261201b';
 
-const ASSET_VER = '20261201a';
+const ASSET_VER = '20261201b';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -2007,17 +2007,19 @@ function renderGardenBgSelectorBar() {
     return;
   }
 
+  const prevScrollLeft = bar.scrollLeft;
   bar.classList.remove('hidden');
   const bgCatalog = bgManager.getThemeCatalog();
   const currentActive = store.getActiveBgTheme();
 
-  bar.innerHTML = unlocked.map(tid => {
+  // 內層用 w-max min-w-full justify-center px-3：少量背景時自動置中；超過容器寬度時以 scrollLeft=0 為左緣基準，避免 flex justify-center 負向溢出導致最左側按鈕無法捲動呈現
+  bar.innerHTML = `<div class="flex items-center justify-center gap-2 px-3 w-max min-w-full">${unlocked.map(tid => {
     const item = bgCatalog.find(t => t.id === tid);
     if (!item) return '';
     const isActive = item.id === currentActive;
     return `
       <button type="button" data-switch-bg="${item.id}"
-              class="relative flex items-center gap-1.5 px-2.5 py-1 rounded-2xl transition-all ${
+              class="relative shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-2xl transition-all ${
                 isActive
                   ? 'bg-white/95 text-[#1d4237] shadow-md ring-2 ring-[#2b5e4e] scale-105 font-extrabold'
                   : 'bg-white/60 hover:bg-white/85 text-[#5c5046] font-semibold'
@@ -2029,12 +2031,25 @@ function renderGardenBgSelectorBar() {
         ${isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-[#2b5e4e]"></span>' : ''}
       </button>
     `;
-  }).join('');
+  }).join('')}</div>`;
+  bar.scrollLeft = prevScrollLeft;
+
+  if (!bar.dataset.wheelBound) {
+    bar.dataset.wheelBound = '1';
+    bar.addEventListener('wheel', (e) => {
+      if (bar.scrollWidth <= bar.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        bar.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+  }
 
   bar.querySelectorAll('[data-switch-bg]').forEach(btn => {
     btn.onclick = () => {
       const res = store.setBgTheme(btn.dataset.switchBg);
       renderGardenBgSelectorBar();
+      bar.querySelector(`[data-switch-bg="${btn.dataset.switchBg}"]`)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
       Promise.resolve(res).catch(err => {
         showToast(err?.message || '切換天候背景失敗');
         renderGardenBgSelectorBar();

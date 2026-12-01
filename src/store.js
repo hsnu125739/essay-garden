@@ -35,7 +35,7 @@ import {
   getDailySeedCap,
   purgeGroupBackpackPlants,
   applyForbiddenExpansionRecall
-} from './engine.js?v=20261201a';
+} from './engine.js?v=20261201b';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
 export const USER_PREFS_STORAGE_KEY = 'essay_garden_user_prefs_v1';

@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261201a"
+ASSET_VER = "20261201b"
 
 
 def load_text(name):
@@ -1280,6 +1280,31 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           return { appW: app.width, sgW: sg.width };
         }""")
         assert desktop_metrics["appW"] >= 1279 and desktop_metrics["sgW"] <= 460, f"Desktop full-bleed sky + centered column check failed: {desktop_metrics}"
+
+        # 驗證桌面 1280px 解鎖 6 款背景溢位捲動時，scrollLeft=0 與最右側按鈕皆無負向溢出裁切
+        e2e_page.evaluate("""() => {
+          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
+          raw.users[raw.currentUserId].unlockedBgThemes = ['morning', 'rain', 'sunset', 'night', 'bubbles', 'snow'];
+          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
+        }""")
+        e2e_page.reload(wait_until="domcontentloaded")
+        e2e_page.wait_for_selector("#btn-enter-fullscreen-garden", state="visible", timeout=5000)
+        e2e_page.click("#btn-enter-fullscreen-garden")
+        e2e_page.wait_for_selector('[data-switch-bg="snow"]', state="attached", timeout=3000)
+        clip_check = e2e_page.evaluate("""() => {
+          const bar = document.getElementById('garden-bg-selector-bar');
+          bar.scrollLeft = 0;
+          const bRect = bar.getBoundingClientRect();
+          const firstRect = bar.querySelector('[data-switch-bg="morning"]').getBoundingClientRect();
+          bar.scrollLeft = bar.scrollWidth - bar.clientWidth;
+          const lastRect = bar.querySelector('[data-switch-bg="snow"]').getBoundingClientRect();
+          return {
+            overflow: bar.scrollWidth > bar.clientWidth,
+            clippedLeft: Math.max(0, bRect.left - firstRect.left),
+            clippedRight: Math.max(0, lastRect.right - bRect.right)
+          };
+        }""")
+        assert clip_check["overflow"] and clip_check["clippedLeft"] == 0 and clip_check["clippedRight"] == 0, f"Bg selector bar clipped on desktop scroll: {clip_check}"
 
         assert not e2e_errors, f"Unexpected E2E console/page errors: {e2e_errors}"
         assert not e2e_failed_reqs, f"Failed network requests: {e2e_failed_reqs}"
