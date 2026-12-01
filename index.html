@@ -11,6 +11,7 @@
       --surface-cream: #fffdf8;
       --border-warm: #e5dec9;
       --text-cocoa: #382e26;
+      --font-cozy: "PingFang TC", "Hiragino Sans CNS", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
     }
     .hidden { display: none; }
     .img-skeleton {
@@ -106,12 +107,115 @@
       transform: translate(-50%, 0);
     }
     @media (prefers-reduced-motion: reduce) {
-      .island-float, .card-float, .slot-pulse, .react-pop, .reaction-tray-in, .home-fade-out, .essays-header-in, .essay-row-fly-in, .img-skeleton { animation: none; }
+      .island-float, .island-shadow, .card-float, .slot-pulse, .react-pop, .reaction-tray-in, .home-fade-out, .essays-header-in, .essay-row-fly-in, .img-skeleton { animation: none; }
+    }
+    @keyframes shadow-float {
+      0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.78; }
+      50% { transform: translateX(-50%) scale(0.92); opacity: 0.52; }
+    }
+    .island-shadow {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 9999px;
+      background: radial-gradient(ellipse at center, rgba(29, 66, 55, 0.16) 0%, rgba(29, 66, 55, 0.06) 52%, transparent 76%);
+      animation: shadow-float 5.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .memo-note,
+    #home-region-month-title,
+    #full-region-month-title,
+    #garden-header-title,
+    #essays-month-title,
+    #modal-box h3,
+    #modal-box .text-base {
+      font-family: var(--font-cozy);
+    }
+    .tabular-nums,
+    #live-word-count,
+    #home-stat-streak,
+    #garden-header-energy {
+      font-variant-numeric: tabular-nums;
     }
     .cozy-card {
-      background: var(--surface-cream);
+      background: linear-gradient(180deg, #fffdf9 0%, #faf4e8 100%);
       border: 1.5px solid var(--border-warm);
-      box-shadow: 0 6px 20px -4px rgba(56, 46, 38, 0.08);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        0 18px 36px -10px rgba(45, 34, 24, 0.24),
+        0 4px 12px -2px rgba(45, 34, 24, 0.08);
+    }
+    #modal-box {
+      position: relative;
+      overflow: hidden;
+    }
+    #modal-box::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 144px;
+      height: 108px;
+      background-repeat: no-repeat;
+      background-size: contain;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 148 112' fill='none'%3E%3Cpath d='M138 6C116 14 96 32 76 62' stroke='%232b5e4e' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M118 18C105 14 94 20 92 31C104 33 114 27 118 18Z' fill='%232b5e4e'/%3E%3Cpath d='M100 35C86 32 76 39 76 50C88 51 98 45 100 35Z' fill='%23628b78'/%3E%3Cpath d='M124 31C133 38 134 49 124 56C117 48 117 37 124 31Z' fill='%23628b78'/%3E%3Ccircle cx='85' cy='21' r='2.5' fill='%23df8a2b'/%3E%3Ccircle cx='132' cy='68' r='3' fill='%23df8a2b' opacity='0.7'/%3E%3C/svg%3E");
+      opacity: 0.095;
+      pointer-events: none;
+      z-index: 0;
+    }
+    #modal-box > * {
+      position: relative;
+      z-index: 1;
+    }
+    #modal-box #modal-close {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 9999px;
+      background: rgba(235, 226, 208, 0.58);
+      border: 1px solid rgba(210, 198, 174, 0.55);
+      color: #5c5046;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0;
+      line-height: 0;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+    }
+    #modal-box #modal-close::after {
+      content: "\00D7";
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 500;
+    }
+    #modal-box #modal-close:hover {
+      background: #e9dfc9;
+      color: #1d4237;
+    }
+    #modal-box #modal-close:active {
+      transform: scale(0.92);
+    }
+    /* 深色天空（黃昏暮霞、靜謐星河）下的操作列玻璃自適應 */
+    .bg-theme-sunset #screen-garden > header,
+    .bg-theme-night #screen-garden > header {
+      background: rgba(20, 18, 42, 0.44);
+      border-bottom-color: rgba(255, 255, 255, 0.16);
+    }
+    .bg-theme-sunset #garden-header-title,
+    .bg-theme-night #garden-header-title {
+      color: #fffdf8;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    .bg-theme-sunset #garden-bg-selector-bar button:not(.ring-2),
+    .bg-theme-night #garden-bg-selector-bar button:not(.ring-2) {
+      background: rgba(22, 20, 46, 0.52);
+      color: #f7f3ea;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+    .bg-theme-sunset #garden-bg-selector-bar button:not(.ring-2):hover,
+    .bg-theme-night #garden-bg-selector-bar button:not(.ring-2):hover {
+      background: rgba(34, 30, 68, 0.68);
     }
     .cozy-pill {
       background: rgba(255, 253, 248, 0.88);
@@ -257,7 +361,8 @@
         <button id="home-prev-month" title="上一個月份花園" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 text-[#1d4237] drop-shadow-[0_2px_5px_rgba(255,255,255,0.95)] hover:scale-110 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition"></button>
 
         <div id="home-garden-card" class="w-full h-full flex items-center justify-center cursor-pointer relative z-10">
-          <svg id="home-island-svg" viewBox="-215 -208 430 450" class="w-full h-[clamp(224px,38vh,320px)] island-float drop-shadow-md overflow-visible"></svg>
+          <div class="island-shadow bottom-[13%] w-[56%] h-7"></div>
+          <svg id="home-island-svg" viewBox="-215 -208 430 450" class="w-full h-[clamp(224px,38vh,320px)] island-float drop-shadow-md overflow-visible relative z-10"></svg>
         </div>
 
         <button id="home-next-month" title="下一個月份花園" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 text-[#1d4237] drop-shadow-[0_2px_5px_rgba(255,255,255,0.95)] hover:scale-110 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition"></button>
@@ -299,7 +404,8 @@
         <div id="full-garden-viewport" class="w-full flex-1 relative flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing touch-none z-10">
           <button id="full-prev-month" title="上一個月份花園" class="absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 text-[#1d4237] drop-shadow-[0_2px_6px_rgba(255,255,255,0.95)] hover:scale-110 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition"></button>
 
-          <svg id="full-island-svg" viewBox="-300 -390 600 580" class="w-full h-full max-h-[460px] island-float drop-shadow-lg overflow-visible"></svg>
+          <div class="island-shadow bottom-[15%] w-[58%] h-8"></div>
+          <svg id="full-island-svg" viewBox="-300 -390 600 580" class="w-full h-full max-h-[460px] island-float drop-shadow-lg overflow-visible relative z-10"></svg>
 
           <button id="full-next-month" title="下一個月份花園" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 text-[#1d4237] drop-shadow-[0_2px_6px_rgba(255,255,255,0.95)] hover:scale-110 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition"></button>
         </div>
@@ -312,7 +418,7 @@
               <span id="full-region-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold bg-[#2b5e4e] text-[#fffdf8] shrink-0">經營中</span>
             </div>
             <div id="full-region-subinfo" class="text-xs text-[#5c5046] font-medium flex items-center justify-center gap-1.5 whitespace-nowrap"></div>
-            <div id="full-region-tip" class="text-[11px] text-[#628b78]">點選空位可種植或佈置，拖曳與雙指縮放可查看大島嶼</div>
+            <div id="full-region-tip" class="text-[10.5px] text-[#628b78]/85">點選空位種植或佈置・雙指縮放查看</div>
           </div>
         </div>
       </div>
@@ -350,6 +456,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261202a"></script>
+  <script type="module" src="./src/app.js?v=20261202b"></script>
 </body>
 </html>
