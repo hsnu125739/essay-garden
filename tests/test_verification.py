@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261201f"
+ASSET_VER = "20261202a"
 
 
 def load_text(name):
@@ -95,6 +95,8 @@ assert "_recomputePersonalSeedsGiven" not in cloud_store_js, "CloudGardenStore m
 assert "store.isCloud" not in app_js and "store.state" not in app_js, "app.js must consume Store interface instead of store.isCloud / store.state"
 assert "lastExpansionRecall" not in app_js and "lastExpansionRecall" not in store_js and "lastExpansionRecall" not in cloud_store_js, "lastExpansionRecall side-channel must be removed"
 assert "resolveRunMode" not in app_js and "CLOUD_STATE_STORAGE_KEY" not in app_js and "SESSION_STORAGE_KEY" not in app_js and "essay_garden_state_v4" not in app_js, "app.js must delegate mode/storage keys to createGardenStore"
+assert "// <SYNC:ENGINE:START>" in gas_code_gs and "// <SYNC:ENGINE:END>" in gas_code_gs, "gas/Code.gs must sync pure rules from src/engine.js"
+assert "setEssayCardStyle" not in store_js and "setEssayCardStyle" not in cloud_store_js and "writeDemoEssayCardStyle" not in store_js, "Dead setEssayCardStyle/writeDemoEssayCardStyle surface must be removed"
 
 # SSOT、無效 Tailwind v4 class 與殘留死碼／系統 Emoji 檢查
 for dead_cfg in ["upgradeBase", "maxLevel", "voteOpensDaysBefore"]:
@@ -708,12 +710,9 @@ try:
 
           const { essay: privEssay } = sStore.submitEssay('一篇超過十字用來測試隱私與紙張樣式的隨筆', true, undefined, 'card3');
           assertEq(sStore.getPreferredCardStyle(), 'card3', 'preferred style synced on submit');
-          sStore.setEssayCardStyle(privEssay.id, 'card5');
-          assertEq(sStore.getPreferredCardStyle(), 'card5', 'setEssayCardStyle updates preferred style');
-          assertEq(sStore.getCarouselEssays().find(e => e.id === privEssay.id).cardStyle, 'card5', 'setEssayCardStyle updates essay');
-          sStore.setEssayCardStyle(DEMO_ESSAY_ID, 'card6');
-          assertEq(sStore.getCarouselEssays().find(e => e.id === DEMO_ESSAY_ID).cardStyle, 'card6', 'setEssayCardStyle updates demo essay');
-          const editedEssay = sStore.updateEssayContent(privEssay.id, '更新後仍超過十字且不可誤清私密標記', undefined);
+          const editedEssay = sStore.updateEssayContent(privEssay.id, '更新後仍超過十字且不可誤清私密標記', undefined, 'card5');
+          assertEq(sStore.getPreferredCardStyle(), 'card5', 'updateEssayContent updates preferred style');
+          assertEq(editedEssay.cardStyle, 'card5', 'updateEssayContent updates essay cardStyle');
           assertEq(editedEssay.private, true, 'updateEssayContent(..., undefined) preserves private');
 
           assertEq(sStore.getMemberDisplayName('user_me'), '旅人作家', 'member displayName self');

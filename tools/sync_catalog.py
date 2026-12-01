@@ -1,6 +1,6 @@
 """
-隨筆花園：前後端設定單向同步與 ASSET_VER 版本號管理工具。
-以 game-config.json 與 catalog.json 為唯一事實來源，單向產生並驗證 gas/Code.gs 的 GAME_CONFIG / CATALOG 區塊。
+隨筆花園：前後端設定與規則引擎單向同步及 ASSET_VER 版本號管理工具。
+以 game-config.json、catalog.json 與 src/engine.js 為唯一事實來源，單向產生並驗證 gas/Code.gs 同步區塊。
 """
 
 import argparse
@@ -13,6 +13,7 @@ import sys
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_PATH = os.path.join(ROOT_DIR, "config", "game-config.json")
 CATALOG_PATH = os.path.join(ROOT_DIR, "config", "catalog.json")
+ENGINE_PATH = os.path.join(ROOT_DIR, "src", "engine.js")
 GAS_PATH = os.path.join(ROOT_DIR, "gas", "Code.gs")
 
 ASSET_VER_FILES = (
@@ -29,6 +30,8 @@ GAME_CONFIG_START = "// <SYNC:GAME_CONFIG:START>"
 GAME_CONFIG_END = "// <SYNC:GAME_CONFIG:END>"
 CATALOG_START = "// <SYNC:CATALOG:START>"
 CATALOG_END = "// <SYNC:CATALOG:END>"
+ENGINE_START = "// <SYNC:ENGINE:START>"
+ENGINE_END = "// <SYNC:ENGINE:END>"
 
 
 def load_text(path):
@@ -144,6 +147,14 @@ def render_catalog_block(cat):
     return "\n".join(lines)
 
 
+def render_engine_block(engine_raw):
+    norm = engine_raw.replace("\r\n", "\n").strip()
+    body = re.sub(r"^export function ", "function ", norm, flags=re.MULTILINE)
+    if re.search(r"^\s*(?:import|export)\b", body, flags=re.MULTILINE):
+        raise RuntimeError("src/engine.js contains unsupported import/export statement for GAS sync")
+    return f"{ENGINE_START}\n{body}\n{ENGINE_END}"
+
+
 def replace_sync_block(text, start_marker, end_marker, new_block):
     pattern = re.compile(
         re.escape(start_marker) + r"[\s\S]*?" + re.escape(end_marker),
@@ -182,17 +193,20 @@ def compute_next_asset_ver(cur_ver, spec):
 def sync_gas(check_only=False, dry_run=False):
     cfg = json.loads(load_text(CONFIG_PATH))
     cat = json.loads(load_text(CATALOG_PATH))
+    engine_raw = load_text(ENGINE_PATH)
     gas_raw = load_text(GAS_PATH)
     gas_norm = gas_raw.replace("\r\n", "\n")
 
     gc_block = render_game_config_block(cfg)
     cat_block = render_catalog_block(cat)
+    eng_block = render_engine_block(engine_raw)
 
     updated, gc_same = replace_sync_block(gas_norm, GAME_CONFIG_START, GAME_CONFIG_END, gc_block)
     updated, cat_same = replace_sync_block(updated, CATALOG_START, CATALOG_END, cat_block)
+    updated, eng_same = replace_sync_block(updated, ENGINE_START, ENGINE_END, eng_block)
 
     if check_only:
-        if gc_same and cat_same:
+        if gc_same and cat_same and eng_same:
             print("SYNC_OK")
             return 0
         diffs = []
@@ -200,15 +214,20 @@ def sync_gas(check_only=False, dry_run=False):
             diffs.append("GAME_CONFIG")
         if not cat_same:
             diffs.append("CATALOG")
-        print(f"SYNC_MISMATCH: {', '.join(diffs)} in gas/Code.gs differs from JSON SSOT", file=sys.stderr)
+        if not eng_same:
+            diffs.append("ENGINE")
+        print(f"SYNC_MISMATCH: {', '.join(diffs)} in gas/Code.gs differs from SSOT", file=sys.stderr)
         return 1
 
-    if gc_same and cat_same:
+    if gc_same and cat_same and eng_same:
         print("SYNC_NO_CHANGES")
         return 0
 
     if dry_run:
-        print(f"[DRY-RUN] Would update gas/Code.gs (GAME_CONFIG_changed={not gc_same}, CATALOG_changed={not cat_same})")
+        print(
+            f"[DRY-RUN] Would update gas/Code.gs "
+            f"(GAME_CONFIG_changed={not gc_same}, CATALOG_changed={not cat_same}, ENGINE_changed={not eng_same})"
+        )
         return 0
 
     write_text(GAS_PATH, updated, gas_raw)

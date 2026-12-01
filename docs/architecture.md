@@ -180,7 +180,7 @@ flowchart TB
 | [config/cloud-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/cloud-config.json) | 雲端開關與端點設定 | 設定 `mode`（`"local"` \| `"cloud"`）、`gasWebAppUrl` 與 `spreadsheetId`（不含任何密鑰） |
 | [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) | 權威雲端後端 | 內含 `// <SYNC:...>` 同步區塊、同源核心規則、表頭名稱索引器（`buildHeaderIndex`）、批次寫回收集器、密碼雜湊與 Session LRU 驗證、28 個 Action 與每日備份 |
 | [gas/appsscript.json](file:///d:/Antigravity%20workspaces/交通美地/gas/appsscript.json) | GAS 專案清單 | 啟用 `Sheets v4` 進階服務、V8 runtime、Web App 權限（以部署者身分執行、允許匿名存取） |
-| [tools/sync_catalog.py](file:///d:/Antigravity%20workspaces/交通美地/tools/sync_catalog.py) | 同步與版號管理工具 | 將 `config/game-config.json` / `config/catalog.json` 單向同步至 `gas/Code.gs`、`--check` 稽核一致性、`--bump-ver` 更新 7 檔 `ASSET_VER` |
+| [tools/sync_catalog.py](file:///d:/Antigravity%20workspaces/交通美地/tools/sync_catalog.py) | 同步與版號管理工具 | 將 `config/game-config.json`、`config/catalog.json` 與 `src/engine.js` 單向同步至 `gas/Code.gs`、`--check` 稽核一致性、`--bump-ver` 更新 7 檔 `ASSET_VER` |
 | [tools/shadow-tool.html](file:///d:/Antigravity%20workspaces/交通美地/tools/shadow-tool.html) | 輔助調校工具 | 圖片橢圓陰影編輯器，供美術素材後製使用 |
 | [tests/test_verification.py](file:///d:/Antigravity%20workspaces/交通美地/tests/test_verification.py) | L0 靜態契約與前端 E2E | 4 階段自動化驗收（契約／資源完整性、瀏覽器模組單測 + Node 無 DOM 單測、Playwright 圖素尺寸驗證、互動回歸） |
 | [tests/test_cloud_verification.py](file:///d:/Antigravity%20workspaces/交通美地/tests/test_cloud_verification.py) | L1～L5 雲端驗收套件 | 支援 `--stage m1\|l2\|m2\|l3b\|m3\|all`，涵蓋試算表初始化、Node 雙引擎對拍 `TC-S05`、GAS 實彈 API、併發壓測與 Playwright 雙裝置 E2E |
@@ -194,9 +194,9 @@ flowchart TB
 
 本專案採用「小介面、深實作（Deep Module）」與明確 **Seam（接縫）** 設計，將平台相依性（DOM、Network、Storage、GAS 全域服務）隔絕於可替換的 Adapter 之後。
 
-### 4.1 `src/engine.js` — 零相依規則引擎
+### 4.1 `src/engine.js` — 零相依規則引擎（單向同步至 GAS）
 
-匯出 37 個無副作用純函式，核心與 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 共用同源規則並通過 `tests/test_cloud_verification.py --stage l2` 對拍：
+匯出無副作用純函式，由 `tools/sync_catalog.py` 自動單向同步至 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 的 `// <SYNC:ENGINE:...>` 區塊並通過 `--check` 與 `TC-S05` 驗證：
 
 - **日期與投票視窗**：`getGameDayKey(dateOrMs, timeZone, boundaryHour)`、`addDays(dayKey, delta)`、`isLastDayOfMonth(dayKey)`、`isThemeVoteWindowOpen(dayKey)`（每月最後 3 天）
 - **寫作與抽種**：`countEssayWords(text)`、`getRarityProbabilities(wordCount, config)`、`rollSeed(wordCount, currentPity, theme, catalogSpecies, config, rng)`、`calcOverflowEnergy(wordCount, config)`
@@ -211,12 +211,12 @@ flowchart TB
 
 - **能力與連線接縫**：`getCapabilities()`（宣告 `{ isCloud, hasAccountAuth, supportsLocalDebug, supportsMonthJump }`）、`isAuthenticated()`、`hasMoreEssayHistory()`、`isEssayMonthLoaded()`、`ensureEssayMonthLoaded()`、`initSession()`、`ping()`。
 - **同步唯讀介面（繼承自 `GardenStateBase`）**：`subscribe`、`nowMs`、`getCurrentUserId`、`currentUser`、`currentGarden`、`getGarden`、`getRegion`、`getGridItem`、`getSpecies`、`getDecorItem`、`currentDayKey`、`getTodaySeedQuota`、`getTodayWriters`、`getYesterdayRescueNames`、`getMemberDisplayName`、`getCurrentUserMultiplier`、`getGroupGrowthMultiplier`、`getPeakMemberCount`、`isGroupSoloRestricted`、`getActiveSeedBag`、`getExpansionCost`、`getEvaluatedRegion`、`checkMonthTransition`、`getCarouselEssays`、`canMakeUpYesterday`、`canRescuePlantByMakeUp`、`isCellOccupied`、`isCellForbidden`、`getOrderedRegionsList`、`getPriorityBanner`、`getPreferredCardStyle`、`getUnlockedBgThemes`、`getActiveBgTheme`。
-- **狀態變更介面**（在 `src/app.js` 統一以 `await` 呼叫，同時相容同步與 `Promise`）：`submitEssay`、`updateEssayContent`、`setEssayCardStyle`、`setEssayReaction`、`makeUpYesterday`、`plantSeed`、`clearDeadPlant`、`storePlant`、`placeStoredPlant`、`buyAndPlaceDecor`、`removeDecor`、`storeDecor`、`placeStoredDecor`、`moveGridItem`、`flipGridItem`、`decomposeSeed`、`expandActiveRegion`（直接回傳 `{ region, size, expansions, recallSummary }`）、`setBgTheme`（純前端同步偏好寫入）、`buyBgTheme`、`createGroupGarden`、`joinGroupByCode`、`leaveGroupGarden`、`castGroupThemeVote`、`startNewMonthRegion`、`updateDisplayName`。
+- **狀態變更介面**（在 `src/app.js` 統一以 `await` 呼叫，同時相容同步與 `Promise`）：`submitEssay`、`updateEssayContent`、`setEssayReaction`、`makeUpYesterday`、`plantSeed`、`clearDeadPlant`、`storePlant`、`placeStoredPlant`、`buyAndPlaceDecor`、`removeDecor`、`storeDecor`、`placeStoredDecor`、`moveGridItem`、`flipGridItem`、`decomposeSeed`、`expandActiveRegion`（直接回傳 `{ region, size, expansions, recallSummary }`）、`setBgTheme`（純前端同步偏好寫入）、`buyBgTheme`、`createGroupGarden`、`joinGroupByCode`、`leaveGroupGarden`、`castGroupThemeVote`、`startNewMonthRegion`、`updateDisplayName`。
 - **瀏覽器儲存 Key 清單（4 個統一 Key，僅封裝於 Store / Client 層）**：
-  1. `essay_garden_state_v4` (`LOCAL_STATE_STORAGE_KEY`)：本機模式完整狀態（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js#L156)）
+  1. `essay_garden_state_v4` (`LOCAL_STATE_STORAGE_KEY`)：本機模式完整狀態（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js#L153)）
   2. `essay_garden_cloud_cache_v1` (`CLOUD_STATE_STORAGE_KEY`)：雲端模式秒開快取（具 **30 天過期 TTL `CLOUD_CACHE_TTL_MS`**，`AUTH_INVALID` 與登出自動清空；[src/cloud-store.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-store.js#L30-L31)）
   3. `essay_garden_session_v1` (`SESSION_STORAGE_KEY`)：雲端永不過期 `sessionToken`（[src/cloud-client.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-client.js#L3)）
-  4. `essay_garden_user_prefs_v1` (`USER_PREFS_STORAGE_KEY`)：**按 `uid` 隔離**的前端顯示偏好（`{ [uid]: { activeBgTheme, cardStyle, demoCardStyle, demoReactions, updatedAt } }`），具 **180 天 `PREF_TTL_MS` 過期自動清理**，避免同一裝置多帳號切換互蓋。
+  4. `essay_garden_user_prefs_v1` (`USER_PREFS_STORAGE_KEY`)：**按 `uid` 隔離**的前端顯示偏好（`{ [uid]: { activeBgTheme, cardStyle, demoReactions, updatedAt } }`），具 **180 天 `PREF_TTL_MS` 過期自動清理**，避免同一裝置多帳號切換互蓋。
 
 > [!NOTE]
 > `essay_demo_welcome` 僅於前端動態合成（非測試帳號 `u_test_*` 時顯示，日期為昨天），不寫入 Google Sheets。個人當日種子已領數量統一由 `GardenStateBase.getTodaySeedQuota()` 依當日個人隨筆 `reward.type === 'seed'` 即時計算。
@@ -588,7 +588,7 @@ $PY = "C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe"
 
 ### 8.4 GAS Web App 部署與上線發布流程（對齊 [AGENTS.md](file:///d:/Antigravity%20workspaces/交通美地/AGENTS.md)）
 
-1. 若修改過設定檔，執行 `tools\sync_catalog.py` 同步至 `gas/Code.gs`。
+1. 若修改過設定檔或 `src/engine.js`，執行 `tools\sync_catalog.py` 同步至 `gas/Code.gs`。
 2. 執行 `tools\sync_catalog.py --bump-ver auto` 同步更新 `index.html`、`src/app.js`、`src/bg-manager.js`、`src/cloud-store.js`、`src/store.js`、`src/island-stage.js`、`tests/test_verification.py` 的 `ASSET_VER`（格式 `YYYYMMDDa`，同日遞增英文字母、跨日重設 `a`）。
 3. 執行 `tests\test_verification.py` 與 `tests\test_cloud_verification.py --stage l2` 確認全數通過。
 4. 若 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 有任何變更，**人工更新並部署 Google Apps Script**（僅推送 GitHub 不會自動更新 GAS）：
@@ -601,7 +601,7 @@ $PY = "C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe"
 ## §9 接手必讀地雷清單（Gotchas & Invariants）
 
 1. **GAS 不會隨 Git 自動部署**：修改 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 後必須人工到試算表的 Apps Script 貼上並部署新版 Web App，否則雲端與前端會不同步。
-2. **規則雙端同源契約**：[src/engine.js](file:///d:/Antigravity%20workspaces/交通美地/src/engine.js) 與 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 共用核心業務規則，任何公式改動必須兩邊同步，並以 `tests\test_cloud_verification.py --stage l2` 跑過 `TC-S05` 對拍。
+2. **規則單向同步契約**：[src/engine.js](file:///d:/Antigravity%20workspaces/交通美地/src/engine.js) 為核心業務規則唯一事實來源，修改後必須執行 `tools\sync_catalog.py` 同步至 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs)（`--check` 與 `tests\test_verification.py` 會強制稽核），並以 `tests\test_cloud_verification.py --stage l2` 驗證。
 3. **`ASSET_VER` 必須 7 檔全同步**：切勿只改 `src/app.js` 內的 `ASSET_VER`，否則 ES Module import query 不同會導致瀏覽器載入兩份模組實例或快取錯亂；務必使用 `tools\sync_catalog.py --bump-ver auto`。
 4. **`BgManager` 主題合併與 CSS 注入順序**：宣告式背景依賴 `store.catalog.bgThemes`，必須先執行 `_syncCatalogThemes()` 再呼叫 `injectStyles()`，否則 `.bg-theme-<id>` 與動畫 `@keyframes` 會缺失。
 5. **死亡植物圖素讀取 `Lv1_dead`～`Lv4_dead`**：死亡植物依死亡前等級顯示對應圖片，舊版不分級的 `assets/plants/dead/` 已於整理專案時移除，新增植物僅需準備 14 個階段圖檔。

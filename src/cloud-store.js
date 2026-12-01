@@ -9,9 +9,8 @@ import {
   canStorePlant,
   canPlaceStoredPlant,
   canStoreDecor,
-  getDecorAvailability,
-  isGroupSoloRestricted
-} from './engine.js?v=20261201f';
+  getDecorAvailability
+} from './engine.js?v=20261202a';
 import {
   GardenStateBase,
   GardenStore,
@@ -19,13 +18,12 @@ import {
   createMemoryStorage,
   DEMO_ESSAY_ID,
   USER_PREFS_STORAGE_KEY,
-  writeDemoEssayCardStyle,
   applyDemoEssayReaction,
   writeActiveBgTheme,
   readActiveBgTheme,
   clearUserPrefs
-} from './store.js?v=20261201f';
-import { CloudClient, SESSION_STORAGE_KEY, generateClientMutationId } from './cloud-client.js?v=20261201f';
+} from './store.js?v=20261202a';
+import { CloudClient, SESSION_STORAGE_KEY, generateClientMutationId } from './cloud-client.js?v=20261202a';
 
 export { USER_PREFS_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
@@ -776,26 +774,6 @@ export class CloudGardenStore extends GardenStateBase {
     return found ? found.essay : updated;
   }
 
-  setEssayCardStyle(essayId, styleId) {
-    const validStyle = typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
-    if (!validStyle) return null;
-    if (essayId === DEMO_ESSAY_ID || essayId === 'essay_welcome') {
-      writeDemoEssayCardStyle(this.storage, validStyle, this.getCurrentUserId());
-      this.notify();
-      return validStyle;
-    }
-    const found = this._findEssayById(essayId);
-    if (!found) return null;
-    return this.updateEssayContent(
-      essayId,
-      found.essay.content,
-      found.essay.private,
-      validStyle,
-      found.essay.dayKey,
-      found.essay.authorUid
-    ).then(() => validStyle);
-  }
-
   // 樂觀更新反應（0ms 更新畫面，若伺服器拒絕則自動回滾並拋出錯誤供 UI 顯示 Toast）
   async setEssayReaction(essayId, reactionId, actorUid = this.state.currentUserId, dayKey = null, authorUid = null) {
     if (essayId === DEMO_ESSAY_ID || essayId === 'essay_welcome') {
@@ -897,15 +875,17 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async plantSeed(speciesId, x, y, isLimited = false) {
-    const garden = this.currentGarden();
-    const region = garden.regions[garden.activeRegionId];
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放種植，獲得的種子已為你保留在種子袋中');
-    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
+    const activeG = this.currentGarden();
+    const { region } = this._assertWritableRegion(activeG?.id, activeG?.activeRegionId, {
+      allowArchived: false,
+      soloErrorMsg: '團體人數需達 2 人以上才開放種植，獲得的種子已為你保留在種子袋中'
+    });
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
     const res = await this._requestMutation('plantSeed', {
       gardenId: region.id,
       speciesId,
-      x: Number(x),
-      y: Number(y),
+      x: nx,
+      y: ny,
       isLimited: Boolean(isLimited)
     });
 
@@ -916,7 +896,7 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async clearDeadPlant(gardenId, regionId, plantId) {
-    const { region } = this._resolveRegionTarget(gardenId, regionId);
+    const { region } = this._assertWritableRegion(gardenId, regionId);
     const res = await this._requestMutation('clearDeadPlant', {
       gardenId: region.id,
       plantId
@@ -927,18 +907,19 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async buyAndPlaceDecor(gardenId, regionId, itemId, x, y) {
-    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放購買並擺放團體島裝飾');
-    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
+    const { region } = this._assertWritableRegion(gardenId, regionId, {
+      soloErrorMsg: '團體人數需達 2 人以上才開放購買並擺放團體島裝飾'
+    });
     const item = this.decorMap[itemId];
     if (!item) throw new Error('找不到該裝飾商品');
     const avail = getDecorAvailability(item, region, this.catalog.themes);
     if (!avail.unlocked) throw new Error(avail.reason);
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
     const res = await this._requestMutation('buyAndPlaceDecor', {
       gardenId: region.id,
       itemId,
-      x: Number(x),
-      y: Number(y)
+      x: nx,
+      y: ny
     });
     this.currentUser().energy = Number(res.energy);
     region.decor[res.decor.id] = { ...res.decor };
@@ -947,7 +928,8 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async removeDecor(gardenId, regionId, decorId) {
-    const { region } = this._resolveRegionTarget(gardenId, regionId);
+    const { region } = this._assertWritableRegion(gardenId, regionId);
+    this._assertOwnedGridItem(region, 'decor', decorId, '拆除');
     await this._requestMutation('removeDecor', {
       gardenId: region.id,
       decorId
@@ -979,9 +961,9 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async placeStoredPlant(gardenId, regionId, storedPlantId, x, y) {
-    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擺放植物到團體島');
+    const { region } = this._assertWritableRegion(gardenId, regionId, {
+      soloErrorMsg: '團體人數需達 2 人以上才開放擺放植物到團體島'
+    });
     const user = this.currentUser();
     user.backpack = normalizeBackpack(user.backpack);
     const stored = user.backpack.plants[storedPlantId];
@@ -989,14 +971,13 @@ export class CloudGardenStore extends GardenStateBase {
     if (!canPlaceStoredPlant(stored, region)) {
       throw new Error('此植物僅限擺放回原本所屬月份的同一座島嶼');
     }
-    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
-    if (this.isCellOccupied(region, x, y)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
 
     const res = await this._requestMutation('placeStoredPlant', {
       gardenId: region.id,
       plantId: storedPlantId,
-      x: Number(x),
-      y: Number(y)
+      x: nx,
+      y: ny
     });
     user.backpack = normalizeBackpack(res.backpack);
     region.plants[res.plant.id] = { ...res.plant };
@@ -1006,11 +987,8 @@ export class CloudGardenStore extends GardenStateBase {
 
   async storeDecor(gardenId, regionId, decorId) {
     const uid = this.state.currentUserId;
-    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
-    if (!region) throw new Error('找不到該區域');
-    const dec = region.decor[decorId];
-    if (!dec) throw new Error('找不到該裝飾');
-    if (dec.placedBy !== uid) throw new Error('只能收回自己擺放的裝飾');
+    const { garden, region } = this._assertWritableRegion(gardenId, regionId);
+    const dec = this._assertOwnedGridItem(region, 'decor', decorId, '收回');
     const currentMonth = this.currentDayKey(garden).slice(0, 7);
     if (!canStoreDecor(dec, region, currentMonth, uid)) {
       throw new Error('只有當月經營中島嶼上的裝飾品可以收回背包');
@@ -1027,9 +1005,9 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async placeStoredDecor(gardenId, regionId, itemId, x, y) {
-    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擺放裝飾到團體島');
+    const { region } = this._assertWritableRegion(gardenId, regionId, {
+      soloErrorMsg: '團體人數需達 2 人以上才開放擺放裝飾到團體島'
+    });
     const user = this.currentUser();
     user.backpack = normalizeBackpack(user.backpack);
     if (!user.backpack.decor[itemId] || user.backpack.decor[itemId] <= 0) {
@@ -1039,14 +1017,13 @@ export class CloudGardenStore extends GardenStateBase {
     if (!item) throw new Error('找不到該裝飾商品');
     const avail = getDecorAvailability(item, region, this.catalog.themes);
     if (!avail.unlocked) throw new Error(avail.reason);
-    if (this.isCellForbidden(region, x, y)) throw new Error('此位置禁止擺放物件');
-    if (this.isCellOccupied(region, x, y)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
 
     const res = await this._requestMutation('placeStoredDecor', {
       gardenId: region.id,
       itemId,
-      x: Number(x),
-      y: Number(y)
+      x: nx,
+      y: ny
     });
     user.backpack = normalizeBackpack(res.backpack);
     region.decor[res.decor.id] = { ...res.decor };
@@ -1055,14 +1032,15 @@ export class CloudGardenStore extends GardenStateBase {
   }
 
   async moveGridItem(gardenId, regionId, kind, itemId, newX, newY) {
-    const { region } = this._resolveRegionTarget(gardenId, regionId);
-    if (this.isCellForbidden(region, newX, newY)) throw new Error('目標位置禁止擺放物件');
+    const { region } = this._assertWritableRegion(gardenId, regionId);
+    this._assertOwnedGridItem(region, kind, itemId, '移動');
+    const { nx, ny } = this._assertPlaceableCell(region, newX, newY, itemId);
     const res = await this._requestMutation('moveGridItem', {
       gardenId: region.id,
       kind,
       itemId,
-      newX: Number(newX),
-      newY: Number(newY)
+      newX: nx,
+      newY: ny
     });
     const bucket = kind === 'plant' ? region.plants : region.decor;
     if (bucket && bucket[itemId]) {
@@ -1074,15 +1052,8 @@ export class CloudGardenStore extends GardenStateBase {
 
   // 水平翻轉植物或裝飾（0ms 樂觀更新，失敗自動回滾）
   async flipGridItem(gardenId, regionId, kind, itemId) {
-    const { region } = this._resolveRegionTarget(gardenId, regionId);
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法修改');
-    const bucket = kind === 'plant' ? region.plants : region.decor;
-    const obj = bucket?.[itemId];
-    const ownerField = kind === 'plant' ? 'plantedBy' : 'placedBy';
-    if (!obj) throw new Error(kind === 'plant' ? '找不到該株植物' : '找不到該裝飾');
-    if (obj[ownerField] !== this.state.currentUserId) {
-      throw new Error(kind === 'plant' ? '只能調整自己種植的植物方向' : '只能調整自己擺放的裝飾方向');
-    }
+    const { region } = this._assertWritableRegion(gardenId, regionId);
+    const obj = this._assertOwnedGridItem(region, kind, itemId, '調整');
 
     const prevFlipped = Boolean(obj.flipped);
     const nextFlipped = !prevFlipped;
@@ -1125,7 +1096,7 @@ export class CloudGardenStore extends GardenStateBase {
   async expandActiveRegion() {
     const garden = this.currentGarden();
     const region = garden.regions[garden.activeRegionId];
-    if (isGroupSoloRestricted(garden)) {
+    if (this.isGroupSoloRestricted(garden)) {
       throw new Error('團體人數需達 2 人以上才開放擴地');
     }
     const res = await this._requestMutation('expandGarden', {

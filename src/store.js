@@ -33,7 +33,7 @@ import {
   purgeGroupBackpackPlants,
   applyForbiddenExpansionRecall,
   settleEssayWrite
-} from './engine.js?v=20261201f';
+} from './engine.js?v=20261202a';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
 export const USER_PREFS_STORAGE_KEY = 'essay_garden_user_prefs_v1';
@@ -112,10 +112,6 @@ export function writePreferredCardStyle(storage, uid, styleId) {
   writeUserPref(storage, uid, 'cardStyle', styleId);
 }
 
-export function writeDemoEssayCardStyle(storage, styleId, uid = 'user_me') {
-  writeUserPref(storage, uid, 'demoCardStyle', styleId);
-}
-
 export function applyDemoEssayReaction(storage, actorUid, reactionId) {
   if (!actorUid) return null;
   const reactions = readStorageJson(storage, DEMO_REACTIONS_KEY);
@@ -128,7 +124,7 @@ export function applyDemoEssayReaction(storage, actorUid, reactionId) {
   return reactions[actorUid] || null;
 }
 
-export function buildDemoWelcomeEssay(createdAtMs, storage = null, uid = 'user_me') {
+export function buildDemoWelcomeEssay(createdAtMs, storage = null) {
   const ts = Number.isFinite(Number(createdAtMs)) && Number(createdAtMs) > 0
     ? Number(createdAtMs)
     : (Date.now() - 86400000);
@@ -143,7 +139,7 @@ export function buildDemoWelcomeEssay(createdAtMs, storage = null, uid = 'user_m
     content: welcomeContent,
     wordCount: countEssayWords(welcomeContent),
     private: false,
-    cardStyle: readUserPref(storage, uid, 'demoCardStyle', 'card2'),
+    cardStyle: 'card2',
     reactions: readStorageJson(storage, DEMO_REACTIONS_KEY),
     createdAt: ts,
     updatedAt: ts
@@ -389,7 +385,7 @@ export class GardenStateBase {
       const todayKey = this.currentDayKey(garden);
       const yesterdayKey = addDays(todayKey, -1);
       const demoTs = new Date(`${yesterdayKey}T20:00:00`).getTime() || (this.nowMs() - 86400000);
-      essays.push(buildDemoWelcomeEssay(demoTs, this.storage, uid));
+      essays.push(buildDemoWelcomeEssay(demoTs, this.storage));
       essays.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     }
 
@@ -418,6 +414,36 @@ export class GardenStateBase {
   // 檢查目標格子 (x, y) 是否在禁止擺放設定中
   isCellForbidden(region, x, y) {
     return isCellForbidden(region, x, y, this.config);
+  }
+
+  _assertWritableRegion(gardenId, regionId, { allowArchived = true, soloErrorMsg = '' } = {}) {
+    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
+    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法修改');
+    if (!allowArchived && region.status !== 'active') throw new Error('封存區域無法種植新植物');
+    if (soloErrorMsg && isGroupSoloRestricted(garden)) throw new Error(soloErrorMsg);
+    return { garden, region };
+  }
+
+  _assertPlaceableCell(region, x, y, ignoreItemId = null) {
+    const nx = Number(x);
+    const ny = Number(y);
+    if (!Number.isInteger(nx) || !Number.isInteger(ny) || nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) {
+      throw new Error('超出花園格子範圍');
+    }
+    if (this.isCellForbidden(region, nx, ny)) throw new Error('此位置禁止擺放物件');
+    if (this.isCellOccupied(region, nx, ny, ignoreItemId)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    return { nx, ny };
+  }
+
+  _assertOwnedGridItem(region, kind, itemId, actionVerb) {
+    const isPlant = kind === 'plant';
+    const obj = (isPlant ? region.plants : region.decor)?.[itemId];
+    if (!obj) throw new Error(isPlant ? '找不到該株植物' : '找不到該裝飾');
+    const ownerUid = isPlant ? obj.plantedBy : obj.placedBy;
+    if (ownerUid !== this.state.currentUserId) {
+      throw new Error(`只能${actionVerb}自己${isPlant ? '種植的植物' : '擺放的裝飾'}`);
+    }
+    return obj;
   }
 
   _recordPreferredCardStyle(styleId, user = this.currentUser()) {
@@ -962,24 +988,6 @@ export class GardenStore extends GardenStateBase {
     return target;
   }
 
-  setEssayCardStyle(essayId, styleId) {
-    const validStyle = typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
-    if (!validStyle) return null;
-    if (essayId === DEMO_ESSAY_ID || essayId === 'essay_welcome') {
-      writeDemoEssayCardStyle(this.storage, validStyle, this.state.currentUserId);
-      this.notify();
-      return validStyle;
-    }
-    this._recordPreferredCardStyle(validStyle);
-    const found = this._findEssayById(essayId);
-    if (found && (!found.essay.authorUid || found.essay.authorUid === this.state.currentUserId)) {
-      found.essay.cardStyle = validStyle;
-      found.essay.updatedAt = this.nowMs();
-    }
-    this.notify();
-    return validStyle;
-  }
-
   // 設定或取消隨筆反應（短按愛心／長按滑選其他反應，多人團體中的私密隨筆不開放反應）
   setEssayReaction(essayId, reactionId, actorUid = this.state.currentUserId) {
     if (essayId === DEMO_ESSAY_ID || essayId === 'essay_welcome') {
@@ -1088,18 +1096,14 @@ export class GardenStore extends GardenStateBase {
 
   // 種下種子或限定植物（data-model.md §6.3）
   plantSeed(speciesId, x, y, isLimited = false) {
-    const nx = Number(x);
-    const ny = Number(y);
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const garden = this.currentGarden();
-    const region = garden.regions[garden.activeRegionId];
-
-    if (region.status !== 'active') throw new Error('封存區域無法種植新植物');
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放種植，獲得的種子已為你保留在種子袋中');
-    if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出花園格子範圍');
-    if (this.isCellForbidden(region, nx, ny)) throw new Error('此位置禁止擺放物件');
-    if (this.isCellOccupied(region, nx, ny)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    const activeG = this.currentGarden();
+    const { garden, region } = this._assertWritableRegion(activeG?.id, activeG?.activeRegionId, {
+      allowArchived: false,
+      soloErrorMsg: '團體人數需達 2 人以上才開放種植，獲得的種子已為你保留在種子袋中'
+    });
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
 
     const bag = isLimited ? user.limitedSeeds : getActiveSeedBag(user, garden);
     if (!bag[speciesId] || bag[speciesId] <= 0) throw new Error('沒有該品種的種子');
@@ -1150,23 +1154,17 @@ export class GardenStore extends GardenStateBase {
 
   // 購買並直接擺放裝飾（無背包）
   buyAndPlaceDecor(gardenId, regionId, itemId, x, y) {
-    const nx = Number(x);
-    const ny = Number(y);
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const garden = this.state.gardens[gardenId];
-    const region = garden.regions[regionId];
-    if (region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放購買並擺放團體島裝飾');
-    if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出花園格子範圍');
-
+    const { region } = this._assertWritableRegion(gardenId, regionId, {
+      soloErrorMsg: '團體人數需達 2 人以上才開放購買並擺放團體島裝飾'
+    });
     const item = this.decorMap[itemId];
     if (!item) throw new Error('找不到該裝飾商品');
     const avail = getDecorAvailability(item, region, this.catalog.themes);
     if (!avail.unlocked) throw new Error(avail.reason);
     if (user.energy < item.cost) throw new Error(`能量不足（需要 ${item.cost} 能量）`);
-    if (this.isCellForbidden(region, nx, ny)) throw new Error('此位置禁止擺放物件');
-    if (this.isCellOccupied(region, nx, ny)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
 
     user.energy -= item.cost;
     const did = `decor_${this.nowMs()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1177,12 +1175,8 @@ export class GardenStore extends GardenStateBase {
 
   // 拆除自己的裝飾（不退能量）
   removeDecor(gardenId, regionId, decorId) {
-    const uid = this.state.currentUserId;
-    const region = this.state.gardens[gardenId]?.regions[regionId];
-    if (!region || region.status === 'snapshot') throw new Error('無法修改此區域');
-    const dec = region.decor[decorId];
-    if (!dec) throw new Error('找不到該裝飾');
-    if (dec.placedBy !== uid) throw new Error('只能拆除自己擺放的裝飾');
+    const { region } = this._assertWritableRegion(gardenId, regionId);
+    this._assertOwnedGridItem(region, 'decor', decorId, '拆除');
     delete region.decor[decorId];
     this.notify();
   }
@@ -1226,23 +1220,18 @@ export class GardenStore extends GardenStateBase {
 
   // 從背包擺放植物回原本所屬月份的同一座島嶼
   placeStoredPlant(gardenId, regionId, storedPlantId, x, y) {
-    const nx = Number(x);
-    const ny = Number(y);
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const garden = this.state.gardens[gardenId];
-    const region = garden?.regions[regionId];
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擺放植物到團體島');
+    const { region } = this._assertWritableRegion(gardenId, regionId, {
+      soloErrorMsg: '團體人數需達 2 人以上才開放擺放植物到團體島'
+    });
     user.backpack = normalizeBackpack(user.backpack);
     const stored = user.backpack.plants[storedPlantId];
     if (!stored) throw new Error('背包中找不到該株植物');
     if (!canPlaceStoredPlant(stored, region)) {
       throw new Error('此植物僅限擺放回原本所屬月份的同一座島嶼');
     }
-    if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出花園格子範圍');
-    if (this.isCellForbidden(region, nx, ny)) throw new Error('此位置禁止擺放物件');
-    if (this.isCellOccupied(region, nx, ny)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
 
     const placed = {
       id: stored.id,
@@ -1270,12 +1259,8 @@ export class GardenStore extends GardenStateBase {
   storeDecor(gardenId, regionId, decorId) {
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const garden = this.state.gardens[gardenId];
-    const region = garden?.regions[regionId];
-    if (!region) throw new Error('找不到該區域');
-    const dec = region.decor[decorId];
-    if (!dec) throw new Error('找不到該裝飾');
-    if (dec.placedBy !== uid) throw new Error('只能收回自己擺放的裝飾');
+    const { garden, region } = this._assertWritableRegion(gardenId, regionId);
+    const dec = this._assertOwnedGridItem(region, 'decor', decorId, '收回');
     const currentMonth = this.currentDayKey(garden).slice(0, 7);
     if (!canStoreDecor(dec, region, currentMonth, uid)) {
       throw new Error('只有當月經營中島嶼上的裝飾品可以收回背包');
@@ -1290,14 +1275,11 @@ export class GardenStore extends GardenStateBase {
 
   // 從背包免費擺放裝飾至任意非快照島嶼（擺放至非當月島嶼後不可收回）
   placeStoredDecor(gardenId, regionId, itemId, x, y) {
-    const nx = Number(x);
-    const ny = Number(y);
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const garden = this.state.gardens[gardenId];
-    const region = garden?.regions[regionId];
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
-    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擺放裝飾到團體島');
+    const { region } = this._assertWritableRegion(gardenId, regionId, {
+      soloErrorMsg: '團體人數需達 2 人以上才開放擺放裝飾到團體島'
+    });
     user.backpack = normalizeBackpack(user.backpack);
     if (!user.backpack.decor[itemId] || user.backpack.decor[itemId] <= 0) {
       throw new Error('背包中沒有該裝飾品');
@@ -1306,9 +1288,7 @@ export class GardenStore extends GardenStateBase {
     if (!item) throw new Error('找不到該裝飾商品');
     const avail = getDecorAvailability(item, region, this.catalog.themes);
     if (!avail.unlocked) throw new Error(avail.reason);
-    if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出花園格子範圍');
-    if (this.isCellForbidden(region, nx, ny)) throw new Error('此位置禁止擺放物件');
-    if (this.isCellOccupied(region, nx, ny)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
+    const { nx, ny } = this._assertPlaceableCell(region, x, y);
 
     user.backpack.decor[itemId] -= 1;
     if (user.backpack.decor[itemId] <= 0) delete user.backpack.decor[itemId];
@@ -1320,40 +1300,18 @@ export class GardenStore extends GardenStateBase {
 
   // 移動植物或裝飾（僅種植／擺放者本人可移動）
   moveGridItem(gardenId, regionId, kind, itemId, newX, newY) {
-    const nx = Number(newX);
-    const ny = Number(newY);
-    const uid = this.state.currentUserId;
-    const region = this.state.gardens[gardenId]?.regions[regionId];
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法移動');
-    if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出邊界');
-    if (this.isCellForbidden(region, nx, ny)) throw new Error('目標位置禁止擺放物件');
-    if (this.isCellOccupied(region, nx, ny, itemId)) throw new Error('目標位置已經有植物或裝飾，不能重疊擺放');
-
-    if (kind === 'plant') {
-      const p = region.plants[itemId];
-      if (!p || p.plantedBy !== uid) throw new Error('只能移動自己種植的植物');
-      p.x = nx;
-      p.y = ny;
-    } else {
-      const d = region.decor[itemId];
-      if (!d || d.placedBy !== uid) throw new Error('只能移動自己擺放的裝飾');
-      d.x = nx;
-      d.y = ny;
-    }
+    const { region } = this._assertWritableRegion(gardenId, regionId);
+    const obj = this._assertOwnedGridItem(region, kind, itemId, '移動');
+    const { nx, ny } = this._assertPlaceableCell(region, newX, newY, itemId);
+    obj.x = nx;
+    obj.y = ny;
     this.notify();
   }
 
   // 水平翻轉植物或裝飾（僅種植／擺放者本人可調整方向）
   flipGridItem(gardenId, regionId, kind, itemId) {
-    const uid = this.state.currentUserId;
-    const region = this.state.gardens[gardenId]?.regions[regionId];
-    if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法修改');
-    const bucket = kind === 'plant' ? region.plants : region.decor;
-    const obj = bucket?.[itemId];
-    const ownerField = kind === 'plant' ? 'plantedBy' : 'placedBy';
-    if (!obj || obj[ownerField] !== uid) {
-      throw new Error(kind === 'plant' ? '只能調整自己種植的植物方向' : '只能調整自己擺放的裝飾方向');
-    }
+    const { region } = this._assertWritableRegion(gardenId, regionId);
+    const obj = this._assertOwnedGridItem(region, kind, itemId, '調整');
     obj.flipped = !obj.flipped;
     this.notify();
     return obj.flipped;

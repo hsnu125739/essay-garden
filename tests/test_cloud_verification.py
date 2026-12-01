@@ -610,11 +610,20 @@ const evalCases = [
   [{ finalStage: 'dead', finalLevel: 3 }, {}, '2026-11-10', 'personal'],
   [{ finalStage: 'grown', hadWilt: true, requiredDays: 3 }, {}, '2026-11-10', 'personal'],
   [{ limited: true, requiredDays: 1 }, {}, '2026-11-10', 'personal'],
-  [{ frozen: { stage: 'growing', progress: 2, level: 3, hadWilt: false, isPerfect: false } }, {}, '2026-11-10', 'personal']
+  [{ frozen: { stage: 'growing', progress: 2, level: 3, hadWilt: false, isPerfect: false } }, {}, '2026-11-10', 'personal'],
+  [{ plantedDay: '2026-11-01', requiredDays: 1 }, { '2026-11-03': { essays: 1 }, '2026-11-04': { essays: 1 } }, '2026-11-05', 'personal']
 ];
 for (const [pl, dMap, tk, gt] of evalCases) {
   eq(gas.evaluatePlantState(pl, dMap, tk, gt), eng.evaluatePlantState(pl, dMap, tk, gt), `evalPlant(${tk})`);
 }
+const wiltedYesterdayMature = gas.evaluatePlantState(
+  { plantedDay: '2026-11-01', requiredDays: 1 },
+  { '2026-11-03': { essays: 1 }, '2026-11-04': { essays: 1 } },
+  '2026-11-05',
+  'personal'
+);
+eq(wiltedYesterdayMature.hadWilt, true, 'withered plant matured before today must retain hadWilt=true');
+eq(wiltedYesterdayMature.isPerfect, false, 'withered plant matured before today must not become Perfect');
 for (const [did, reg] of [
   ['dec_bench', { theme: 'flowerbed', size: 5 }],
   ['dec_pond', { theme: 'flowerbed', size: 5 }],
@@ -1523,14 +1532,11 @@ eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'].cardStyl
 eq(storeA.getCarouselEssays().length, 1, 'carousel has 1 essay');
 assert.equal(storeA.currentUser().dex[sub1.result.seedSpeciesId], true, 'dex mapped to boolean object');
 
-// updateEssayContent（無須顯式傳入 dayKey/authorUid 亦能自動定位）與雲端 setEssayCardStyle 一致性
+// updateEssayContent（無須顯式傳入 dayKey/authorUid 亦能自動定位）
 const upd1 = await storeA.updateEssayContent(sub1.essay.id, '修改後的隨筆文字總共十四個字', true, 'card6');
 eq(upd1.wordCount, 14, 'updated wordCount 14');
 eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'].cardStyle, 'card6', 'card6 synced per-uid on edit');
 eq(storeA.currentUser().days['2026-11-20'].words, 14, 'userDays words updated');
-const styledRes = await storeA.setEssayCardStyle(sub1.essay.id, 'card3');
-eq(styledRes, 'card3', 'setEssayCardStyle delegates real essay update cleanly');
-eq(storeA.getCarouselEssays().find((e) => e.id === sub1.essay.id).cardStyle, 'card3', 'cloud essay cardStyle persisted');
 eq(storeA.getCapabilities(), { isCloud: true, hasAccountAuth: true, supportsLocalDebug: false, supportsMonthJump: false }, 'cloud capabilities contract');
 const localFactoryStore = createGardenStore(fileCfg, fileCat, { search: '?mode=local', storage: createMemoryStorage() });
 eq(localFactoryStore.getCapabilities(), { isCloud: false, hasAccountAuth: false, supportsLocalDebug: true, supportsMonthJump: true }, 'local capabilities via createGardenStore');
@@ -1625,6 +1631,11 @@ assert.ok(activeG.regions[activeRid].plants[p1.id], 'plant added to region');
 
 const d1 = await storeA.buyAndPlaceDecor(activeG.id, activeRid, 'dec_bench', 1, 0);
 assert.ok(activeG.regions[activeRid].decor[d1.id], 'decor added to region');
+
+const callsBeforeLocalReject = backend.calls.length;
+await assert.rejects(() => storeA.plantSeed('fb_c1', 0, 0, false), /不能重疊擺放/);
+await assert.rejects(() => storeA.moveGridItem(activeG.id, activeRid, 'decor', d1.id, 99, 99), /超出花園格子範圍/);
+eq(backend.calls.length, callsBeforeLocalReject, 'GardenStateBase preconditions block invalid grid ops with 0 network calls');
 
 await storeA.moveGridItem(activeG.id, activeRid, 'decor', d1.id, 2, 2);
 eq(activeG.regions[activeRid].decor[d1.id].x, 2, 'decor moved x=2');
