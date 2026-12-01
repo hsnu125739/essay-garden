@@ -5,9 +5,7 @@ import {
   isLastDayOfMonth,
   isThemeVoteWindowOpen,
   countEssayWords,
-  rollSeed,
   getStreakMultiplier,
-  advanceStreakOnWrite,
   repairStreakOnMakeUp,
   calcRequiredDays,
   resolveGroupThemeVote,
@@ -26,7 +24,6 @@ import {
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions,
-  calcOverflowEnergy,
   isGroupSoloRestricted,
   getExpansionCost,
   getActiveSeedBag,
@@ -34,8 +31,9 @@ import {
   canCreateGroupToday,
   getDailySeedCap,
   purgeGroupBackpackPlants,
-  applyForbiddenExpansionRecall
-} from './engine.js?v=20261201d';
+  applyForbiddenExpansionRecall,
+  settleEssayWrite
+} from './engine.js?v=20261201e';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
 export const USER_PREFS_STORAGE_KEY = 'essay_garden_user_prefs_v1';
@@ -152,7 +150,7 @@ export function buildDemoWelcomeEssay(createdAtMs, storage = null, uid = 'user_m
   };
 }
 
-const STORAGE_KEY = 'essay_garden_state_v4';
+export const LOCAL_STATE_STORAGE_KEY = 'essay_garden_state_v4';
 
 export function createMemoryStorage() {
   const mem = new Map();
@@ -163,7 +161,8 @@ export function createMemoryStorage() {
   };
 }
 
-export class GardenStore {
+// 隨筆花園共用狀態查詢、訂閱與偏好深模組（由本機 GardenStore 與雲端 CloudGardenStore 共用）
+export class GardenStateBase {
   constructor(config, catalog, storage = globalThis.localStorage || createMemoryStorage()) {
     this.config = config;
     this.catalog = catalog;
@@ -172,7 +171,7 @@ export class GardenStore {
     this.decorMap = Object.fromEntries(catalog.decor.map(d => [d.id, d]));
     this.bgThemeMap = Object.fromEntries((catalog.bgThemes || []).map(b => [b.id, b]));
     this.subscribers = new Set();
-    this.state = this.loadState();
+    this.state = null;
   }
 
   subscribe(listener) {
@@ -183,76 +182,138 @@ export class GardenStore {
     return () => {};
   }
 
+  saveState() {}
+
   notify() {
     this.saveState();
     for (const fn of this.subscribers) {
       try {
         fn(this.state);
       } catch (err) {
-        console.error('Store subscriber error:', err);
+        console.error(`${this.constructor.name} subscriber error:`, err);
       }
     }
+  }
+
+  getCapabilities() {
+    return {
+      isCloud: false,
+      hasAccountAuth: false,
+      supportsLocalDebug: true,
+      supportsMonthJump: true
+    };
+  }
+
+  isAuthenticated() {
+    return true;
+  }
+
+  hasMoreEssayHistory() {
+    return false;
+  }
+
+  isEssayMonthLoaded(_month) {
+    return true;
+  }
+
+  async ensureEssayMonthLoaded(_month) {
+    return [];
+  }
+
+  async initSession() {
+    return { authenticated: true, synced: false, state: this.state };
+  }
+
+  async ping() {
+    return { ok: true, local: true };
   }
 
   // 目前模擬時間（支援在設定中推進天數測試換日／斷簽／換月）
   nowMs() {
-    return Date.now() + (this.state.timeOffsetDays || 0) * 86400 * 1000;
+    return Date.now() + (this.state?.timeOffsetDays || 0) * 86400 * 1000;
   }
 
-  currentGarden() {
-    const uid = this.state.currentUserId;
-    const user = this.state.users[uid];
-    return this.state.gardens[user.activeGardenId];
-  }
-
-  currentDayKey(garden = this.currentGarden()) {
-    const tz = garden?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return getGameDayKey(this.nowMs(), tz, this.config.dayBoundaryHour);
-  }
-
-  loadState() {
-    const raw = this.storage.getItem(STORAGE_KEY);
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.users && parsed.gardens && parsed.currentUserId && parsed.users[parsed.currentUserId]) {
-          for (const g of Object.values(parsed.gardens || {})) {
-            if (Array.isArray(g.essays)) {
-              g.essays = g.essays.filter(e => !String(e.id || '').startsWith('essay_demo') && e.id !== 'essay_welcome');
-            }
-          }
-          for (const u of Object.values(parsed.users || {})) {
-            if (u) u.backpack = normalizeBackpack(u.backpack);
-          }
-          return parsed;
-        }
-        console.error('[GardenStore] Stored state schema invalid; backing up and resetting.');
-      } catch (err) {
-        console.error('[GardenStore] Stored state JSON corrupted; backing up and resetting:', err);
-      }
-      this.storage.setItem(`${STORAGE_KEY}_corrupted_backup`, raw);
-    }
-    return this.createInitialState();
-  }
-
-  saveState() {
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
-  }
-
-  resetAllData() {
-    this.storage.removeItem(STORAGE_KEY);
-    this.storage.removeItem(DEMO_REACTIONS_KEY);
-    clearUserPrefs(this.storage);
-    this.state = this.createInitialState();
-    this.notify();
+  getCurrentUserId() {
+    return this.state.currentUserId;
   }
 
   currentUser() {
     return this.state.users[this.state.currentUserId];
   }
 
+  getGarden(gardenId) {
+    return (gardenId && this.state?.gardens?.[gardenId]) || null;
+  }
+
+  getRegion(gardenId, regionId) {
+    return (regionId && this.getGarden(gardenId)?.regions?.[regionId]) || null;
+  }
+
+  getGridItem(gardenId, regionId, kind, itemId) {
+    const region = this.getRegion(gardenId, regionId);
+    if (!region || !itemId) return null;
+    const bucketKey = kind === 'plant' ? 'plants' : 'decor';
+    return region[bucketKey]?.[itemId] || null;
+  }
+
+  getSpecies(speciesId) {
+    return this.speciesMap[speciesId] || null;
+  }
+
+  getDecorItem(itemId) {
+    return this.decorMap[itemId] || null;
+  }
+
+  currentGarden() {
+    const user = this.currentUser();
+    return this.state.gardens[user.activeGardenId];
+  }
+
+  currentDayKey(garden = this.currentGarden()) {
+    const user = this.currentUser();
+    const tz = garden?.timezone || user?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Taipei';
+    return getGameDayKey(this.nowMs(), tz, this.config.dayBoundaryHour);
+  }
+
+  getTodaySeedQuota(garden = this.currentGarden()) {
+    if (!garden) return { seedsGiven: 0, dailyCap: 0 };
+    const todayKey = this.currentDayKey(garden);
+    const dailyCap = getDailySeedCap(garden, this.config);
+    if (garden.type === 'personal') {
+      const uid = this.getCurrentUserId();
+      let seedsGiven = 0;
+      for (const e of garden.essays || []) {
+        if (!e.groupId && e.authorUid === uid && e.dayKey === todayKey && e.reward?.type === 'seed') {
+          seedsGiven += 1;
+        }
+      }
+      return { seedsGiven, dailyCap };
+    }
+    return {
+      seedsGiven: Number(garden.days?.[todayKey]?.seedsGiven || 0),
+      dailyCap
+    };
+  }
+
+  getTodayWriters(garden = this.currentGarden()) {
+    if (!garden) return {};
+    const todayKey = this.currentDayKey(garden);
+    return { ...(garden.days?.[todayKey]?.writers || {}) };
+  }
+
+  getYesterdayRescueNames(garden = this.currentGarden()) {
+    if (!garden) return [];
+    const yesterdayKey = addDays(this.currentDayKey(garden), -1);
+    const yDay = garden.days?.[yesterdayKey];
+    if (!yDay?.madeUp || !yDay?.writers) return [];
+    return Object.keys(yDay.writers).map(mUid => this.getMemberDisplayName(mUid));
+  }
+
   getMemberDisplayName(uid) {
     if (!uid) return '旅人';
+    if (this.state.memberDirectory && this.state.memberDirectory[uid]) {
+      return this.state.memberDirectory[uid];
+    }
     const garden = this.currentGarden();
     if (garden?.members?.[uid]?.displayName) {
       return garden.members[uid].displayName;
@@ -289,6 +350,211 @@ export class GardenStore {
     const reg = region || garden.regions?.[garden.activeRegionId];
     if (!reg) return null;
     return getExpansionCost(garden.type, reg.expansions, this.getPeakMemberCount(garden), this.config);
+  }
+
+  _resolveRegionTarget(gardenId, regionId) {
+    const garden = this.getGarden(gardenId);
+    const region = (regionId && garden?.regions?.[regionId]) || null;
+    return { garden, region };
+  }
+
+  _findEssayById(essayId) {
+    for (const g of Object.values(this.state.gardens || {})) {
+      const found = (g.essays || []).find(e => e.id === essayId);
+      if (found) return { garden: g, essay: found };
+    }
+    return null;
+  }
+
+  // 取得區域內所有植物的即時純推算結果（唯讀查詢，不改寫植物狀態）
+  getEvaluatedRegion(gardenId, regionId) {
+    const { garden, region } = this._resolveRegionTarget(gardenId, regionId);
+    if (!garden || !region) return null;
+
+    const user = this.currentUser();
+    const todayKey = this.currentDayKey(garden);
+    const daysSource = garden.type === 'personal' ? user.days : garden.days;
+    return evaluateRegionState(region, daysSource, todayKey, garden.type);
+  }
+
+  // 取得首頁隨筆輪播（跨花園自己的所有隨筆 + 目前團體公開隨筆，依時間新到舊）
+  getCarouselEssays() {
+    const uid = this.state.currentUserId;
+    const activeGid = this.currentUser()?.activeGardenId;
+    const essays = selectCarouselEssays(this.state.gardens, uid, activeGid);
+
+    // 示範隨筆寫死在前端，後端無資料；日期為昨天
+    if (!uid || !uid.startsWith('u_test_')) {
+      const garden = this.state.gardens[activeGid] || Object.values(this.state.gardens)[0];
+      const todayKey = this.currentDayKey(garden);
+      const yesterdayKey = addDays(todayKey, -1);
+      const demoTs = new Date(`${yesterdayKey}T20:00:00`).getTime() || (this.nowMs() - 86400000);
+      essays.push(buildDemoWelcomeEssay(demoTs, this.storage, uid));
+      essays.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    }
+
+    return essays;
+  }
+
+  // 檢查昨天是否可補寫（個人昨天 essays == 0 且尚未 madeUp）
+  canMakeUpYesterday() {
+    const garden = this.currentGarden();
+    return canMakeUpYesterday(this.currentUser(), this.currentDayKey(garden), this.config);
+  }
+
+  canRescuePlantByMakeUp(gardenId, plant) {
+    if (!this.canMakeUpYesterday().available) return false;
+    const garden = this.getGarden(gardenId) || this.currentGarden();
+    if (!garden) return false;
+    const baseDays = garden.type === 'personal' ? this.currentUser().days : garden.days;
+    return canRescuePlantByMakeUp(plant, baseDays, this.currentDayKey(garden), garden.type);
+  }
+
+  // 嚴格檢查目標格子 (x, y) 是否已被任何植物或裝飾占用（同一位置絕對不可擺兩樣東西）
+  isCellOccupied(region, x, y, ignoreItemId = null) {
+    return isCellOccupied(region, x, y, ignoreItemId);
+  }
+
+  // 檢查目標格子 (x, y) 是否在禁止擺放設定中
+  isCellForbidden(region, x, y) {
+    return isCellForbidden(region, x, y, this.config);
+  }
+
+  _recordPreferredCardStyle(styleId, user = this.currentUser()) {
+    const validStyle = typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
+    if (!validStyle) return null;
+    writePreferredCardStyle(this.storage, user?.uid, validStyle);
+    return validStyle;
+  }
+
+  getPreferredCardStyle() {
+    return readPreferredCardStyle(this.storage, this.state.currentUserId, 'card1');
+  }
+
+  setPreferredCardStyle(styleId) {
+    const validStyle = this._recordPreferredCardStyle(styleId);
+    if (!validStyle) return null;
+    this.notify();
+    return validStyle;
+  }
+
+  // 取得已解鎖之天候動態背景
+  getUnlockedBgThemes() {
+    const user = this.currentUser();
+    if (!user.unlockedBgThemes || !Array.isArray(user.unlockedBgThemes)) {
+      user.unlockedBgThemes = ['morning'];
+    }
+    if (!user.unlockedBgThemes.includes('morning')) {
+      user.unlockedBgThemes.unshift('morning');
+    }
+    return user.unlockedBgThemes;
+  }
+
+  // 取得目前啟用之背景（純唯讀查詢記憶體快取；載入與切換邊界負責同步 USER_PREFS_STORAGE_KEY）
+  getActiveBgTheme() {
+    const user = this.currentUser();
+    const unlocked = this.getUnlockedBgThemes();
+    return user?.activeBgTheme && unlocked.includes(user.activeBgTheme)
+      ? user.activeBgTheme
+      : 'morning';
+  }
+
+  // 切換啟用背景（純前端設定）
+  setBgTheme(themeId) {
+    const user = this.currentUser();
+    const unlocked = this.getUnlockedBgThemes();
+    if (!unlocked.includes(themeId)) return false;
+    writeActiveBgTheme(this.storage, user.uid, themeId);
+    user.activeBgTheme = themeId;
+    this.notify();
+    return true;
+  }
+
+  // 取得依時間由舊到新排序的所有區域清單（供花園島左右箭頭 ◀ ▶ 切換月份檢視）
+  getOrderedRegionsList() {
+    const user = this.currentUser();
+    const activeGarden = this.currentGarden();
+    const list = [];
+
+    const collect = (g) => {
+      if (!g) return;
+      for (const r of Object.values(g.regions || {})) {
+        const ev = this.getEvaluatedRegion(g.id, r.id);
+        if (ev) list.push({ gardenId: g.id, gardenName: r.name || g.name, ...ev });
+      }
+    };
+
+    collect(this.state.gardens[user.personalGardenId]);
+    if (user.activeGardenId !== user.personalGardenId) {
+      collect(activeGarden);
+    }
+
+    return orderEvaluatedRegions(list, activeGarden?.activeRegionId);
+  }
+
+  // 取得頂部優先提示條（screens.md §2.3）
+  getPriorityBanner() {
+    if (this.state?.isPlaceholder) return null;
+    const garden = this.currentGarden();
+    if (!garden || !garden.activeRegionId) return null;
+
+    const evalActive = this.getEvaluatedRegion(garden.id, garden.activeRegionId);
+    if (!evalActive) return null;
+    return computePriorityBanner({
+      garden,
+      user: this.currentUser(),
+      evalActive,
+      todayKey: this.currentDayKey(garden),
+      config: this.config
+    });
+  }
+}
+
+export class GardenStore extends GardenStateBase {
+  constructor(config, catalog, storage = globalThis.localStorage || createMemoryStorage()) {
+    super(config, catalog, storage);
+    this.state = this.loadState();
+  }
+
+  loadState() {
+    const raw = this.storage.getItem(LOCAL_STATE_STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.users && parsed.gardens && parsed.currentUserId && parsed.users[parsed.currentUserId]) {
+          for (const g of Object.values(parsed.gardens || {})) {
+            if (Array.isArray(g.essays)) {
+              g.essays = g.essays.filter(e => !String(e.id || '').startsWith('essay_demo') && e.id !== 'essay_welcome');
+            }
+          }
+          for (const u of Object.values(parsed.users || {})) {
+            if (u) {
+              u.backpack = normalizeBackpack(u.backpack);
+              u.unlockedBgThemes = Array.from(new Set(['morning', ...(Array.isArray(u.unlockedBgThemes) ? u.unlockedBgThemes : [])]));
+              u.activeBgTheme = readActiveBgTheme(this.storage, u.uid, u.unlockedBgThemes);
+            }
+          }
+          return parsed;
+        }
+        console.error('[GardenStore] Stored state schema invalid; backing up and resetting.');
+      } catch (err) {
+        console.error('[GardenStore] Stored state JSON corrupted; backing up and resetting:', err);
+      }
+      this.storage.setItem(`${LOCAL_STATE_STORAGE_KEY}_corrupted_backup`, raw);
+    }
+    return this.createInitialState();
+  }
+
+  saveState() {
+    this.storage.setItem(LOCAL_STATE_STORAGE_KEY, JSON.stringify(this.state));
+  }
+
+  resetAllData() {
+    this.storage.removeItem(LOCAL_STATE_STORAGE_KEY);
+    this.storage.removeItem(DEMO_REACTIONS_KEY);
+    clearUserPrefs(this.storage);
+    this.state = this.createInitialState();
+    this.notify();
   }
 
   updateDisplayName(name) {
@@ -357,7 +623,7 @@ export class GardenStore {
           streak: { count: 1, lastDay: addDays(todayKey, -1), prevCount: 0, prevLastDay: null },
           milestones: [],
           unlockedBgThemes: ['morning'],
-          activeBgTheme: 'morning',
+          activeBgTheme: readActiveBgTheme(this.storage, uid, ['morning']),
           dex: { fb_c1: true, fb_r1: true, fo_r2: true, fb_l1: true, fo_e1: true },
           days: {
             [addDays(todayKey, -1)]: { essays: 1, words: 45, lastEssayAt: Date.now() - 86400000, madeUp: false }
@@ -494,19 +760,6 @@ export class GardenStore {
     };
   }
 
-  // 取得區域內所有植物的即時純推算結果（唯讀查詢，不改寫植物狀態）
-  getEvaluatedRegion(gardenId, regionId) {
-    const garden = this.state.gardens[gardenId];
-    if (!garden) return null;
-    const region = garden.regions[regionId];
-    if (!region) return null;
-
-    const user = this.currentUser();
-    const todayKey = this.currentDayKey(garden);
-    const daysSource = garden.type === 'personal' ? user.days : garden.days;
-    return evaluateRegionState(region, daysSource, todayKey, garden.type);
-  }
-
   // 檢查換月與團體最後一天開票（data-model.md §6.4）
   checkMonthTransition() {
     const garden = this.currentGarden();
@@ -574,25 +827,6 @@ export class GardenStore {
     this.notify();
   }
 
-  // 取得首頁隨筆輪播（跨花園自己的所有隨筆 + 目前團體公開隨筆，依時間新到舊）
-  getCarouselEssays() {
-    const uid = this.state.currentUserId;
-    const activeGid = this.currentUser()?.activeGardenId;
-    const essays = selectCarouselEssays(this.state.gardens, uid, activeGid);
-
-    // 示範隨筆寫死在前端，後端無資料；日期為昨天
-    if (!uid || !uid.startsWith('u_test_')) {
-      const garden = this.state.gardens[activeGid] || Object.values(this.state.gardens)[0];
-      const todayKey = this.currentDayKey(garden);
-      const yesterdayKey = addDays(todayKey, -1);
-      const demoTs = new Date(`${yesterdayKey}T20:00:00`).getTime() || (this.nowMs() - 86400000);
-      essays.push(buildDemoWelcomeEssay(demoTs, this.storage, uid));
-      essays.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-    }
-
-    return essays;
-  }
-
   // 完成一篇隨筆（data-model.md §6.1）
   submitEssay(content, isPrivate = undefined, writerUid = this.state.currentUserId, cardStyle = null) {
     const wordCount = countEssayWords(content);
@@ -616,83 +850,49 @@ export class GardenStore {
     const userDay = user.days[dayKey];
     const gardenDay = garden.days[dayKey];
 
-    const result = {
-      wordCount,
-      rewardType: null,
-      seedSpeciesId: null,
-      seedRarity: null,
-      isPity: false,
-      decomposedEnergy: 0,
-      overflowEnergy: 0,
-      dailyBaseEnergy: 0,
-      streakCount: user.streak.count,
-      streakMultiplier: 1,
-      milestoneUnlocked: null
-    };
-
-    // 1. 判斷種子名額（個人 3 顆；團體 1~3 人為 3 顆、4 人為 4 顆、5 人為 5 顆；含團體個人單日上限）
+    // 1. 判斷種子名額與計算獎勵／連勝／里程碑純結算
     const isGroupGarden = garden.type === 'group';
     const dailyCap = getDailySeedCap(garden, this.config);
     const userGroupUsed = isGroupGarden ? getUserGroupSeedsUsedToday(user, dayKey) : 0;
-    const canGrantSeed = gardenDay.seedsGiven < dailyCap
-      && (!isGroupGarden || userGroupUsed < dailyCap);
+    const targetBag = getActiveSeedBag(user, garden);
+    const settled = settleEssayWrite({
+      wordCount,
+      dayKey,
+      theme: activeRegion.theme,
+      isGroup: isGroupGarden,
+      dailySeedCap: dailyCap,
+      seedsGivenToday: gardenDay.seedsGiven,
+      userGroupSeedsUsed: userGroupUsed,
+      userPity: user.pity,
+      userEnergy: user.energy,
+      userStreak: user.streak,
+      userMilestones: user.milestones,
+      targetBag,
+      isFirstEssayToday: userDay.essays === 0,
+      catalogSpecies: this.catalog.species,
+      config: this.config
+    });
 
-    if (canGrantSeed) {
-      const roll = rollSeed(wordCount, user.pity, activeRegion.theme, this.catalog.species, this.config);
-      user.pity = roll.nextPity;
-      user.dex[roll.speciesId] = true;
-      gardenDay.seedsGiven += 1;
-
-      const targetBag = getActiveSeedBag(user, garden);
-      const bagTotal = Object.values(targetBag).reduce((a, b) => a + b, 0);
-      if (bagTotal < this.config.seedBagCap) {
-        targetBag[roll.speciesId] = (targetBag[roll.speciesId] || 0) + 1;
-        result.rewardType = 'seed';
-      } else {
-        const decomp = this.config.decomposeEnergy[roll.rarity] || 2;
-        user.energy += decomp;
-        result.rewardType = 'seed_decomposed';
-        result.decomposedEnergy = decomp;
-      }
-      if (isGroupGarden) {
-        user.groupSeedDay = dayKey;
-        user.groupSeedsToday = userGroupUsed + 1;
-      }
-      result.seedSpeciesId = roll.speciesId;
-      result.seedRarity = roll.rarity;
-      result.isPity = roll.isPity;
-    } else {
-      const overflow = calcOverflowEnergy(wordCount, this.config);
-      user.energy += overflow;
-      result.rewardType = 'energy';
-      result.overflowEnergy = overflow;
+    // 2. 套用結算結果至記憶體狀態
+    user.pity = settled.nextPity;
+    user.energy = settled.nextEnergy;
+    user.streak = settled.nextStreak;
+    if (settled.canGrantSeed) gardenDay.seedsGiven += 1;
+    if (settled.addedBagSeedId) {
+      targetBag[settled.addedBagSeedId] = (targetBag[settled.addedBagSeedId] || 0) + 1;
     }
-
-    // 2. 若是個人當天第一篇：更新連續天數、發放基礎能量與里程碑限定植物
-    if (userDay.essays === 0) {
-      user.streak = advanceStreakOnWrite(user.streak, dayKey);
-      const mult = getStreakMultiplier(user.streak.count, this.config);
-      const baseE = Math.round(this.config.dailyBaseEnergy * mult);
-      user.energy += baseE;
-      result.dailyBaseEnergy = baseE;
-      result.streakCount = user.streak.count;
-      result.streakMultiplier = mult;
-
-      for (const m of this.config.milestones) {
-        if (user.streak.count >= m && !user.milestones.includes(m)) {
-          user.milestones.push(m);
-          const limSp = this.catalog.species.find(s => s.theme === 'limited' && s.milestone === m);
-          if (limSp) {
-            user.limitedSeeds[limSp.id] = (user.limitedSeeds[limSp.id] || 0) + 1;
-            user.dex[limSp.id] = true;
-            result.milestoneUnlocked = limSp;
-          }
-        }
-      }
-    } else {
-      result.streakCount = user.streak.count;
-      result.streakMultiplier = getStreakMultiplier(user.streak.count, this.config);
+    if (settled.nextGroupSeedDay !== null) {
+      user.groupSeedDay = settled.nextGroupSeedDay;
+      user.groupSeedsToday = settled.nextGroupSeedsToday;
     }
+    user.milestones.push(...settled.unlockedMilestones);
+    for (const limId of settled.unlockedLimitedSeeds) {
+      user.limitedSeeds[limId] = (user.limitedSeeds[limId] || 0) + 1;
+    }
+    for (const dexId of settled.unlockedDexIds) {
+      user.dex[dexId] = true;
+    }
+    const result = settled.result;
 
     // 3. 更新每日紀錄與團體成員冗余資訊
     userDay.essays += 1;
@@ -719,9 +919,7 @@ export class GardenStore {
       wordCount,
       private: resolvedPrivate,
       cardStyle: validCardStyle,
-      reward: result.rewardType === 'energy'
-        ? { type: 'energy', energy: result.overflowEnergy }
-        : { type: 'seed', speciesId: result.seedSpeciesId },
+      reward: settled.reward,
       createdAt: now,
       updatedAt: now
     };
@@ -735,53 +933,33 @@ export class GardenStore {
   updateEssayContent(essayId, newContent, isPrivate, cardStyle) {
     const uid = this.state.currentUserId;
     const user = this.currentUser();
-    for (const g of Object.values(this.state.gardens)) {
-      const target = (g.essays || []).find(e => e.id === essayId);
-      if (!target) continue;
-      if (!target.authorUid || target.authorUid !== uid) {
-        throw new Error('只有作者本人可以編輯自己的隨筆');
-      }
-      const wordCount = countEssayWords(newContent);
-      if (wordCount === 0) {
-        throw new Error('隨筆內容不可為空');
-      }
-      const prevWords = Number(target.wordCount || 0);
-      const userDay = user?.days?.[target.dayKey];
-      if (userDay) {
-        userDay.words = Math.max(0, (userDay.words || 0) - prevWords + wordCount);
-      }
-      target.content = newContent;
-      target.wordCount = wordCount;
-      if (isPrivate !== undefined) {
-        target.private = Boolean(isPrivate);
-      }
-      if (cardStyle !== undefined) {
-        target.cardStyle = cardStyle;
-        this._recordPreferredCardStyle(cardStyle, user);
-      }
-      target.updatedAt = this.nowMs();
-      this.notify();
-      return target;
+    const found = this._findEssayById(essayId);
+    if (!found) throw new Error('找不到可編輯的隨筆');
+    const target = found.essay;
+    if (!target.authorUid || target.authorUid !== uid) {
+      throw new Error('只有作者本人可以編輯自己的隨筆');
     }
-    throw new Error('找不到可編輯的隨筆');
-  }
-
-  _recordPreferredCardStyle(styleId, user = this.currentUser()) {
-    const validStyle = typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
-    if (!validStyle) return null;
-    writePreferredCardStyle(this.storage, user?.uid, validStyle);
-    return validStyle;
-  }
-
-  getPreferredCardStyle() {
-    return readPreferredCardStyle(this.storage, this.state.currentUserId, 'card1');
-  }
-
-  setPreferredCardStyle(styleId) {
-    const validStyle = this._recordPreferredCardStyle(styleId);
-    if (!validStyle) return null;
+    const wordCount = countEssayWords(newContent);
+    if (wordCount === 0) {
+      throw new Error('隨筆內容不可為空');
+    }
+    const prevWords = Number(target.wordCount || 0);
+    const userDay = user?.days?.[target.dayKey];
+    if (userDay) {
+      userDay.words = Math.max(0, (userDay.words || 0) - prevWords + wordCount);
+    }
+    target.content = newContent;
+    target.wordCount = wordCount;
+    if (isPrivate !== undefined) {
+      target.private = Boolean(isPrivate);
+    }
+    if (cardStyle !== undefined) {
+      target.cardStyle = cardStyle;
+      this._recordPreferredCardStyle(cardStyle, user);
+    }
+    target.updatedAt = this.nowMs();
     this.notify();
-    return validStyle;
+    return target;
   }
 
   setEssayCardStyle(essayId, styleId) {
@@ -793,13 +971,10 @@ export class GardenStore {
       return validStyle;
     }
     this._recordPreferredCardStyle(validStyle);
-    for (const g of Object.values(this.state.gardens)) {
-      const target = (g.essays || []).find(e => e.id === essayId);
-      if (target && (!target.authorUid || target.authorUid === this.state.currentUserId)) {
-        target.cardStyle = validStyle;
-        target.updatedAt = this.nowMs();
-        break;
-      }
+    const found = this._findEssayById(essayId);
+    if (found && (!found.essay.authorUid || found.essay.authorUid === this.state.currentUserId)) {
+      found.essay.cardStyle = validStyle;
+      found.essay.updatedAt = this.nowMs();
     }
     this.notify();
     return validStyle;
@@ -812,37 +987,20 @@ export class GardenStore {
       this.notify();
       return res;
     }
-    for (const g of Object.values(this.state.gardens)) {
-      const target = (g.essays || []).find(e => e.id === essayId);
-      if (target) {
-        if (target.private && this.currentGarden()?.type === 'group') return null;
-        if (!target.reactions || typeof target.reactions !== 'object') {
-          target.reactions = {};
-        }
-        if (!reactionId) {
-          delete target.reactions[actorUid];
-        } else {
-          target.reactions[actorUid] = reactionId;
-        }
-        this.notify();
-        return target.reactions[actorUid] || null;
-      }
+    const found = this._findEssayById(essayId);
+    if (!found) throw new Error('找不到該篇隨筆');
+    const target = found.essay;
+    if (target.private && this.currentGarden()?.type === 'group') return null;
+    if (!target.reactions || typeof target.reactions !== 'object') {
+      target.reactions = {};
     }
-    throw new Error('找不到該篇隨筆');
-  }
-
-  // 檢查昨天是否可補寫（個人昨天 essays == 0 且尚未 madeUp）
-  canMakeUpYesterday() {
-    return canMakeUpYesterday(this.currentUser(), this.currentDayKey(), this.config);
-  }
-
-  canRescuePlantByMakeUp(gardenId, plant) {
-    if (!this.canMakeUpYesterday().available) return false;
-    const garden = this.state.gardens[gardenId];
-    if (!garden) return false;
-    const todayKey = this.currentDayKey(garden);
-    const baseDays = garden.type === 'personal' ? this.currentUser().days : garden.days;
-    return canRescuePlantByMakeUp(plant, baseDays, todayKey, garden.type);
+    if (!reactionId) {
+      delete target.reactions[actorUid];
+    } else {
+      target.reactions[actorUid] = reactionId;
+    }
+    this.notify();
+    return target.reactions[actorUid] || null;
   }
 
   // 執行補寫昨天（實際撰寫昨日隨筆：扣 30 能量、無種子與能量獎勵、修復連勝並計入昨日寫作貢獻）
@@ -926,16 +1084,6 @@ export class GardenStore {
       yesterdayKey,
       makeUpSummary: { bridgedPreviousStreak, ...rescueImpact }
     };
-  }
-
-  // 嚴格檢查目標格子 (x, y) 是否已被任何植物或裝飾占用（同一位置絕對不可擺兩樣東西）
-  isCellOccupied(region, x, y, ignoreItemId = null) {
-    return isCellOccupied(region, x, y, ignoreItemId);
-  }
-
-  // 檢查目標格子 (x, y) 是否在禁止擺放設定中
-  isCellForbidden(region, x, y) {
-    return isCellForbidden(region, x, y, this.config);
   }
 
   // 種下種子或限定植物（data-model.md §6.3）
@@ -1258,40 +1406,8 @@ export class GardenStore {
     user.energy -= cost;
     region.expansions += 1;
     region.size = nextSize;
-    this.lastExpansionRecall = recallSummary;
     this.notify();
-    return region;
-  }
-
-  // 取得已解鎖之天候動態背景
-  getUnlockedBgThemes() {
-    const user = this.currentUser();
-    if (!user.unlockedBgThemes || !Array.isArray(user.unlockedBgThemes)) {
-      user.unlockedBgThemes = ['morning'];
-    }
-    if (!user.unlockedBgThemes.includes('morning')) {
-      user.unlockedBgThemes.unshift('morning');
-    }
-    return user.unlockedBgThemes;
-  }
-
-  // 取得目前啟用之背景（由前端儲存讀取，預設晴空白雲）
-  getActiveBgTheme() {
-    const user = this.currentUser();
-    const active = readActiveBgTheme(this.storage, user.uid, this.getUnlockedBgThemes());
-    user.activeBgTheme = active;
-    return active;
-  }
-
-  // 切換啟用背景（純前端設定）
-  setBgTheme(themeId) {
-    const user = this.currentUser();
-    const unlocked = this.getUnlockedBgThemes();
-    if (!unlocked.includes(themeId)) return false;
-    writeActiveBgTheme(this.storage, user.uid, themeId);
-    user.activeBgTheme = themeId;
-    this.notify();
-    return true;
+    return { region, size: region.size, expansions: region.expansions, recallSummary };
   }
 
   // 商店花費能量購買解鎖背景（若無指定 cost 則自動自 catalog SSOT 查詢）
@@ -1489,42 +1605,5 @@ export class GardenStore {
     ];
     const text = samples[Math.floor(Math.random() * samples.length)];
     return this.submitEssay(text, false, friendUid);
-  }
-
-  // 取得依時間由舊到新排序的所有區域清單（供花園島左右箭頭 ◀ ▶ 切換月份檢視）
-  getOrderedRegionsList() {
-    const user = this.currentUser();
-    const activeGarden = this.currentGarden();
-    const list = [];
-
-    const collect = (g) => {
-      if (!g) return;
-      for (const r of Object.values(g.regions || {})) {
-        const ev = this.getEvaluatedRegion(g.id, r.id);
-        if (ev) list.push({ gardenId: g.id, gardenName: g.name, ...ev });
-      }
-    };
-
-    collect(this.state.gardens[user.personalGardenId]);
-    if (user.activeGardenId !== user.personalGardenId) {
-      collect(activeGarden);
-    }
-
-    return orderEvaluatedRegions(list, activeGarden?.activeRegionId);
-  }
-
-  // 取得頂部優先提示條（screens.md §2.3）
-  getPriorityBanner() {
-    const garden = this.currentGarden();
-    if (!garden || !garden.activeRegionId) return null;
-
-    const evalActive = this.getEvaluatedRegion(garden.id, garden.activeRegionId);
-    return computePriorityBanner({
-      garden,
-      user: this.currentUser(),
-      evalActive,
-      todayKey: this.currentDayKey(garden),
-      config: this.config
-    });
   }
 }

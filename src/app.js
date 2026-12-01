@@ -3,8 +3,6 @@ import {
   addDays,
   countEssayWords,
   getRarityProbabilities,
-  computeNeighborAdjustedScales,
-  calcPlantLevel,
   getDecorAvailability,
   hasStreakBrokenYesterday,
   isCellForbidden,
@@ -14,16 +12,20 @@ import {
   calcOverflowEnergy,
   getUserGroupSeedsUsedToday,
   canCreateGroupToday,
-  getDailySeedCap,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261201d';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201d';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201d';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201d';
-import { bgManager } from './bg-manager.js?v=20261201d';
+} from './engine.js?v=20261201e';
+import { DEMO_ESSAY_ID } from './store.js?v=20261201e';
+import { createGardenStore } from './cloud-store.js?v=20261201e';
+import { bgManager } from './bg-manager.js?v=20261201e';
+import {
+  getPlantSpriteSpec,
+  getDecorSpriteSpec as resolveDecorSpriteSpec,
+  createIslandStage
+} from './island-stage.js?v=20261201e';
+import { createReactionTray } from './reaction-tray.js?v=20261201e';
 
-const ASSET_VER = '20261201d';
+const ASSET_VER = '20261201e';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -33,16 +35,13 @@ const RARITY_ZH = {
   legendary: '傳說'
 };
 
-const CARD_STYLES = [
-  { id: 'card1', name: '雛菊霧藍', bg: '#fbeedf', swatchBg: '#8b9ac8', accent: '#628bb0', motif: '<g fill="#fff"><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(60 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(120 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(180 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(240 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(300 14 11)"/></g><circle cx="14" cy="11" r="1.75" fill="#f5b841"/>' },
-  { id: 'card2', name: '晴空雲朵', bg: '#faf1e5', swatchBg: '#cce7f5', accent: '#5b9ec4', motif: '<path d="M9 14h10a2.5 2.5 0 0 0-.4-4.9A3.5 3.5 0 0 0 12 8.5 2.8 2.8 0 0 0 9 14z" fill="#fff"/>' },
-  { id: 'card3', name: '暖棕咖啡', bg: '#fcf3e4', swatchBg: '#e8d2b8', accent: '#8c6239', motif: '<g opacity=".85" fill="#8c6239" stroke="#8c6239"><path stroke="none" d="M10.5 7.9a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5l-.3 3.2a2.6 2.6 0 0 1-2.6 2.5h-.2a2.6 2.6 0 0 1-2.6-2.5z"/><path fill="none" stroke-width=".85" stroke-linecap="round" d="M16.35 8.85c1.1 0 1.35.55 1.35 1.35s-.3 1.35-1.55 1.35"/><path stroke="none" d="M9.8 14.2h7.4a1.2 1.2 0 0 1-1.1.85h-5.2a1.2 1.2 0 0 1-1.1-.85z"/></g>' },
-  { id: 'card4', name: '抹茶格紋', bg: '#fbf0e0', swatchBg: '#cfe6cf', accent: '#4d7c5b', motif: '<path d="M0 7h28M0 13h28M9 0v20M19 0v20" stroke="#7fb089" stroke-width="1" opacity=".6"/>' },
-  { id: 'card5', name: '蜂蜜暖黃', bg: '#faefe0', swatchBg: '#fde4a6', accent: '#c9861d', motif: '<polygon points="14,6.7 17.65,8.85 17.65,13.15 14,15.3 10.35,13.15 10.35,8.85" fill="#f59e0b" opacity=".75"/>' },
-  { id: 'card6', name: '櫻花愛心', bg: '#fbefe0', swatchBg: '#f9d8e2', accent: '#c45c7d', motif: '<path d="M14 15.5s-4.5-2.8-4.5-5.8a2.5 2.5 0 0 1 4.5-1.5 2.5 2.5 0 0 1 4.5 1.5c0 3-4.5 5.8-4.5 5.8z" fill="#e57297"/>' },
-  { id: 'card7', name: '星空彎月', bg: '#faf1e4', swatchBg: '#d7d5ef', accent: '#585399', motif: '<path d="M15.5 6.5a4.5 4.5 0 1 0 3 7.5 3.6 3.6 0 1 1-3-7.5z" fill="#facc15"/>' }
-];
-const CARD_STYLE_MAP = Object.fromEntries(CARD_STYLES.map(c => [c.id, c]));
+let CARD_STYLES = [];
+let CARD_STYLE_MAP = {};
+
+function initCatalogLookups(cat) {
+  CARD_STYLES = Array.isArray(cat?.cardStyles) ? cat.cardStyles : [];
+  CARD_STYLE_MAP = Object.fromEntries(CARD_STYLES.map(c => [c.id, c]));
+}
 
 function resolveEssayCardStyle(essay) {
   if (essay?.cardStyle && CARD_STYLE_MAP[essay.cardStyle]) {
@@ -130,8 +129,7 @@ let store;
 let config;
 let catalog;
 let islandStage = null;
-let speciesRuleMap = {};
-let decorRuleMap = {};
+let reactionTray = null;
 
 const INTERACTIVE_MODALS = new Set(['editor', 'read_essay', 'auth']);
 const renderedEssayMap = new Map();
@@ -349,404 +347,6 @@ function icon(name, cls = 'w-4 h-4', style = '') {
   return `<svg viewBox="0 0 24 24" fill="none" class="${cls} shrink-0"${styleAttr}>${paths[name] || paths.sprout}</svg>`;
 }
 
-// ============================================================================
-// 1B. 隨筆反應系統（短按愛心＋長按浮現 5 款選項並支援左右滑選）
-// ============================================================================
-const REACTIONS = [
-  { id: 'sparkle', label: '感動', iconName: 'sparkleReact', color: '#8b6cc1', bg: '#f1ecf9' },
-  { id: 'sprout', label: '萌芽', iconName: 'sproutReact', color: '#2d8a64', bg: '#e7f6ef' },
-  { id: 'hug', label: '抱抱', iconName: 'hugWarm', color: '#d97757', bg: '#fceee8' },
-  { id: 'cheer', label: '加油', iconName: 'sunCheer', color: '#e08d1e', bg: '#fef4e3' },
-  { id: 'love', label: '喜歡', iconName: 'heartFilled', color: '#e25866', bg: '#fdecef' }
-];
-const REACTION_MAP = Object.fromEntries(REACTIONS.map(r => [r.id, r]));
-
-const LONG_PRESS_MS = 320;
-const MOVE_CANCEL_PX = 10;
-const SLIDE_THRESHOLD_PX = 8;
-
-const reactionState = {
-  press: null, // { btnEl, essay, pointerId, startX, startY, timer, cancelled, trayOpened }
-  tray: null   // { btnEl, essay, hoveredId }
-};
-
-function getEssayReactionSummary(essay, uid) {
-  const map = essay?.reactions || {};
-  const entries = Object.entries(map).filter(([, rid]) => REACTION_MAP[rid]);
-  const myReaction = map[uid] && REACTION_MAP[map[uid]] ? map[uid] : null;
-  const totalCount = entries.length;
-  const displayReaction = myReaction || (entries[0]?.[1] || null);
-  return { myReaction, totalCount, displayReaction };
-}
-
-function renderReactionBtnInner(essay, uid) {
-  const { myReaction, totalCount, displayReaction } = getEssayReactionSummary(essay, uid);
-  if (!displayReaction) {
-    return `<span class="text-[#786b5e]/60 inline-flex items-center">${icon('heart', 'w-5 h-5')}</span>`;
-  }
-  const r = REACTION_MAP[displayReaction];
-  const colorStyle = myReaction ? `color:${r.color}` : `color:${r.color};opacity:0.75`;
-  return `<span class="inline-flex items-center gap-0.5" style="${colorStyle}">${icon(r.iconName, 'w-5 h-5')}<span class="text-xs font-bold leading-none">${totalCount}</span></span>`;
-}
-
-function getReactionAriaLabel(essay, uid) {
-  const { totalCount, displayReaction } = getEssayReactionSummary(essay, uid);
-  return displayReaction
-    ? `${REACTION_MAP[displayReaction].label}，共 ${totalCount} 個反應（短按切換，長按選擇其他表情）`
-    : '喜歡（短按點愛心，長按選擇其他表情）';
-}
-
-function updateReactionBtnUI(btnEl, essay, uid, animate = false) {
-  const { myReaction } = getEssayReactionSummary(essay, uid);
-  btnEl.innerHTML = renderReactionBtnInner(essay, uid);
-  btnEl.dataset.activeReaction = myReaction || '';
-  btnEl.setAttribute('aria-label', getReactionAriaLabel(essay, uid));
-  if (animate) {
-    btnEl.classList.remove('react-pop');
-    void btnEl.offsetWidth;
-    btnEl.classList.add('react-pop');
-  }
-}
-
-function setLocalEssayReaction(essay, uid, reactionId) {
-  if (!essay.reactions || typeof essay.reactions !== 'object') {
-    essay.reactions = {};
-  }
-  if (!reactionId) delete essay.reactions[uid];
-  else essay.reactions[uid] = reactionId;
-}
-
-function applyEssayReaction(essay, reactionId, sourceBtnEl = null) {
-  const uid = store.state.currentUserId;
-  const syncBtns = (animate) => {
-    document.querySelectorAll(`[data-react-btn="${essay.id}"]`).forEach(b => {
-      const shouldAnimate = animate && b.dataset.trayAlign !== 'left' && (!sourceBtnEl || b === sourceBtnEl);
-      updateReactionBtnUI(b, essay, uid, shouldAnimate);
-    });
-  };
-
-  const prevReactionsRef = essay.reactions;
-  const prevReactionsCopy = prevReactionsRef ? { ...prevReactionsRef } : {};
-
-  let res;
-  try {
-    res = store.setEssayReaction(essay.id, reactionId, uid, essay.dayKey, essay.authorUid);
-  } catch (err) {
-    showToast(err?.message || '無法設定反應');
-    return;
-  }
-
-  if (res && typeof res.then === 'function') {
-    if (essay.reactions === prevReactionsRef && (essay.reactions?.[uid] || null) !== (reactionId || null)) {
-      essay.reactions = { ...prevReactionsCopy };
-      setLocalEssayReaction(essay, uid, reactionId);
-    }
-    syncBtns(true);
-    res.then((finalReaction) => {
-      setLocalEssayReaction(essay, uid, finalReaction ?? null);
-      syncBtns(false);
-    }).catch((err) => {
-      if (essay.reactions !== prevReactionsRef) {
-        essay.reactions = prevReactionsCopy;
-      }
-      syncBtns(false);
-      showToast(err?.message || '無法更新反應');
-    });
-  } else {
-    setLocalEssayReaction(essay, uid, res ?? null);
-    syncBtns(true);
-  }
-}
-
-function setTrayHoveredOption(optId) {
-  const trayEl = document.getElementById('reaction-tray');
-  if (!trayEl || !reactionState.tray) return;
-  reactionState.tray.hoveredId = optId || null;
-  trayEl.querySelectorAll('[data-reaction-opt]').forEach(opt => {
-    const hovered = opt.dataset.reactionOpt === optId;
-    opt.dataset.hovered = String(hovered);
-  });
-}
-
-function openReactionTray(btnEl, essay) {
-  const trayEl = document.getElementById('reaction-tray');
-  if (!trayEl) return;
-
-  const isLeft = btnEl.dataset.trayAlign === 'left';
-  const cardEl = isLeft ? null : btnEl.closest('.essay-card');
-
-  // 1. 托盤尺寸與表情排列順序（依顯式 data-tray-align="left|right" 決定）：
-  // 編輯／閱讀彈窗 (left): 較大托盤（36x36），順序由左至右為 [love, cheer, hug, sprout, sparkle]
-  // 首頁／列表卡片 (right): 適應卡片寬度（27x27），順序由右至左為 [sparkle, sprout, hug, cheer, love]
-  // 顯式 inline width/height 確保首次開啟同步量測 offsetWidth/offsetHeight 不受 Tailwind Play CDN 非同步 CSS 注入延遲影響
-  const reactionList = isLeft ? [...REACTIONS].reverse() : REACTIONS;
-  const optPx = isLeft ? 36 : 27;
-  const iconPx = isLeft ? 24 : 18;
-  const optSizeCls = isLeft ? 'w-[36px] h-[36px]' : 'w-[27px] h-[27px]';
-  const iconCls = isLeft ? 'w-6 h-6' : 'w-[18px] h-[18px]';
-  const labelCls = isLeft ? 'text-xs -top-7' : 'text-[10px] -top-6';
-
-  const cardRectW = cardEl ? cardEl.getBoundingClientRect().width : 0;
-  const trayWidth = isLeft ? 236 : (cardRectW > 0 ? Math.max(150, Math.round(cardRectW)) : 160);
-  trayEl.style.width = `${trayWidth}px`;
-  trayEl.dataset.trayAlign = isLeft ? 'left' : 'right';
-
-  trayEl.innerHTML = reactionList.map(r => `
-    <button type="button" role="menuitem" data-reaction-opt="${r.id}" data-hovered="false" aria-label="${r.label}"
-      class="reaction-opt relative ${optSizeCls} rounded-full flex items-center justify-center shrink-0 focus:outline-none"
-      style="width:${optPx}px;height:${optPx}px;background:${r.bg};color:${r.color}">
-      <span data-opt-label class="pointer-events-none absolute ${labelCls} left-1/2 px-1.5 py-0.5 rounded-full bg-[#1d4237] text-[#fffdf8] font-bold whitespace-nowrap shadow-sm">${r.label}</span>
-      ${icon(r.iconName, iconCls, `width:${iconPx}px;height:${iconPx}px`)}
-    </button>
-  `).join('');
-
-  // 先顯示且不套用 hover scale，動態量測 [data-reaction-opt="love"] 真實中心後再套用動畫與預設放大
-  trayEl.classList.remove('hidden', 'reaction-tray-in');
-
-  const btnRect = btnEl.getBoundingClientRect();
-  const targetIcon = btnEl.querySelector('svg') || btnEl;
-  const targetRect = targetIcon.getBoundingClientRect();
-  const targetCenterX = Number.isFinite(targetRect.left) && targetRect.width > 0
-    ? targetRect.left + targetRect.width / 2
-    : (Number(btnRect.left) || 0) + (Number(btnRect.width) || 0) / 2;
-
-  const loveOpt = trayEl.querySelector('[data-reaction-opt="love"]');
-  const measuredLoveCenter = loveOpt && loveOpt.offsetWidth > 0
-    ? loveOpt.offsetLeft + loveOpt.offsetWidth / 2
-    : NaN;
-  const loveCenterOffset = Number.isFinite(measuredLoveCenter)
-    ? measuredLoveCenter
-    : (isLeft ? 24 : Math.max(16, trayWidth - 20));
-
-  const winW = window.innerWidth || trayWidth + 16;
-  const rawLeft = targetCenterX - loveCenterOffset;
-  const left = Math.max(8, Math.min(winW - trayWidth - 8, Number.isFinite(rawLeft) ? rawLeft : 8));
-  const trayHeight = trayEl.offsetHeight > 0 ? trayEl.offsetHeight : (isLeft ? 52 : 38);
-  const rawTop = (Number(btnRect.top) || 0) - trayHeight - 8;
-  const top = Math.max(36, Number.isFinite(rawTop) ? rawTop : 36);
-  trayEl.style.left = `${left.toFixed(1)}px`;
-  trayEl.style.top = `${top.toFixed(1)}px`;
-
-  void trayEl.offsetWidth;
-  trayEl.classList.add('reaction-tray-in');
-
-  reactionState.tray = { btnEl, essay, hoveredId: null };
-  setTrayHoveredOption('love');
-}
-
-function closeReactionTray() {
-  const trayEl = document.getElementById('reaction-tray');
-  if (trayEl) trayEl.classList.add('hidden');
-  reactionState.tray = null;
-}
-
-function initReactionTrayHandlers(appContainer = document.getElementById('app-container')) {
-  if (!appContainer) return;
-  let suppressEssayId = null;
-  let suppressTimer = null;
-  const clearClickSuppression = () => {
-    suppressEssayId = null;
-    clearTimeout(suppressTimer);
-  };
-  const armClickSuppression = (essayId) => {
-    suppressEssayId = essayId;
-    clearTimeout(suppressTimer);
-    suppressTimer = setTimeout(() => { suppressEssayId = null; }, 80);
-  };
-
-  // A new pointer interaction guarantees the prior pointerup->click cycle has finished
-  appContainer.addEventListener('pointerdown', clearClickSuppression, true);
-
-  appContainer.addEventListener('click', (e) => {
-    if (!suppressEssayId) return;
-    const hitCard = e.target.closest(`.essay-card[data-essay-id="${suppressEssayId}"]`);
-    const hitBtn = e.target.closest(`[data-react-btn="${suppressEssayId}"]`);
-    if (hitCard || hitBtn) {
-      clearClickSuppression();
-      e.stopPropagation();
-      e.preventDefault();
-    }
-  }, true);
-
-  appContainer.addEventListener('pointerdown', (e) => {
-    const btnEl = e.target.closest('[data-react-btn]');
-    if (btnEl) {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      const essay = resolveEssayById(btnEl.dataset.reactBtn);
-      if (!essay) return;
-      e.preventDefault();
-      if (reactionState.press) {
-        clearTimeout(reactionState.press.timer);
-        reactionState.press = null;
-      }
-      if (reactionState.tray) {
-        const sameBtn = reactionState.tray.btnEl === btnEl;
-        closeReactionTray();
-        if (sameBtn) {
-          armClickSuppression(essay.id);
-          return;
-        }
-      }
-      const press = {
-        btnEl,
-        essay,
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        timer: null,
-        cancelled: false,
-        trayOpened: false
-      };
-      press.timer = setTimeout(() => {
-        if (reactionState.press !== press || press.cancelled) return;
-        press.trayOpened = true;
-        navigator.vibrate?.(12);
-        openReactionTray(btnEl, essay);
-      }, LONG_PRESS_MS);
-      reactionState.press = press;
-      return;
-    }
-
-    if (reactionState.tray && !reactionState.press && !e.target.closest('#reaction-tray')) {
-      closeReactionTray();
-    }
-  });
-
-  appContainer.addEventListener('click', (e) => {
-    const optEl = e.target.closest('[data-reaction-opt]');
-    if (optEl && reactionState.tray) {
-      e.stopPropagation();
-      applyEssayReaction(reactionState.tray.essay, optEl.dataset.reactionOpt, reactionState.tray.btnEl);
-      closeReactionTray();
-      return;
-    }
-
-    const btnEl = e.target.closest('[data-react-btn]');
-    if (btnEl) {
-      e.stopPropagation();
-      if (e.detail === 0) {
-        const essay = resolveEssayById(btnEl.dataset.reactBtn);
-        if (essay) {
-          const uid = store.state.currentUserId;
-          const cur = essay.reactions?.[uid] || null;
-          applyEssayReaction(essay, cur ? null : 'love', btnEl);
-        }
-        closeReactionTray();
-      }
-      return;
-    }
-
-    const cardEl = e.target.closest('.essay-card[data-essay-id]');
-    if (cardEl) {
-      if (ui.carouselDidDrag) return;
-      const essay = resolveEssayById(cardEl.dataset.essayId);
-      if (!essay) return;
-      ui.activeModal = 'read_essay';
-      ui.modalData = essay;
-      renderModal();
-    }
-  });
-
-  appContainer.addEventListener('keydown', (e) => {
-    if (!e.target.matches('.essay-card[data-essay-id]')) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      const essay = resolveEssayById(e.target.dataset.essayId);
-      if (!essay) return;
-      ui.activeModal = 'read_essay';
-      ui.modalData = essay;
-      renderModal();
-    }
-  });
-
-  appContainer.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('[data-react-btn]')) e.preventDefault();
-  });
-
-  appContainer.addEventListener('scroll', () => {
-    if (reactionState.tray) closeReactionTray();
-  }, { capture: true, passive: true });
-
-  window.addEventListener('pointermove', (e) => {
-    const press = reactionState.press;
-    if (!press || e.pointerId !== press.pointerId) return;
-    const dist = Math.hypot(e.clientX - press.startX, e.clientY - press.startY);
-
-    if (!press.trayOpened) {
-      if (dist > MOVE_CANCEL_PX) {
-        clearTimeout(press.timer);
-        press.cancelled = true;
-      }
-      return;
-    }
-
-    if (dist < SLIDE_THRESHOLD_PX) return;
-    const trayEl = document.getElementById('reaction-tray');
-    if (!trayEl || trayEl.classList.contains('hidden')) return;
-
-    const trayRect = trayEl.getBoundingClientRect();
-    const btnRect = press.btnEl.getBoundingClientRect();
-    const inBand =
-      e.clientY >= trayRect.top - 56 &&
-      e.clientY <= btnRect.bottom + 56 &&
-      e.clientX >= trayRect.left - 24 &&
-      e.clientX <= trayRect.right + 24;
-
-    if (!inBand) {
-      setTrayHoveredOption(null);
-      return;
-    }
-
-    let closestId = null;
-    let bestDist = Infinity;
-    trayEl.querySelectorAll('[data-reaction-opt]').forEach(opt => {
-      const r = opt.getBoundingClientRect();
-      const d = Math.abs(e.clientX - (r.left + r.width / 2));
-      if (d < bestDist) {
-        bestDist = d;
-        closestId = opt.dataset.reactionOpt;
-      }
-    });
-    setTrayHoveredOption(closestId);
-  });
-
-  const finishPress = (e) => {
-    const press = reactionState.press;
-    if (!press || e.pointerId !== press.pointerId) return;
-    clearTimeout(press.timer);
-    reactionState.press = null;
-
-    if (!press.cancelled || press.trayOpened) {
-      armClickSuppression(press.essay.id);
-    }
-    if (e.type === 'pointercancel') {
-      closeReactionTray();
-      return;
-    }
-
-    if (!press.trayOpened) {
-      if (!press.cancelled) {
-        const uid = store.state.currentUserId;
-        const cur = press.essay.reactions?.[uid] || null;
-        applyEssayReaction(press.essay, cur ? null : 'love', press.btnEl);
-      }
-      return;
-    }
-
-    const chosen = reactionState.tray?.hoveredId || null;
-    if (chosen) {
-      applyEssayReaction(press.essay, chosen, press.btnEl);
-    }
-    closeReactionTray();
-  };
-  window.addEventListener('pointerup', finishPress);
-  window.addEventListener('pointercancel', finishPress);
-
-  document.addEventListener('selectstart', (e) => {
-    if (reactionState.press) e.preventDefault();
-  });
-}
-
 function syncToastOffset() {
   const el = document.getElementById('toast-bar');
   if (!el || el.classList.contains('hidden')) return;
@@ -772,87 +372,9 @@ function showToast(msg) {
 // ============================================================================
 // 2. 2.5D 手繪圖素映射與等距島嶼渲染引擎（縮放基準與單格寬度皆讀取自 game-config.json spriteScale）
 // ============================================================================
-function parseSizeRule(ruleStr) {
-  const s = String(ruleStr || '').trim().toUpperCase();
-  const mode = s[0] === 'W' ? 'width' : (s[0] === 'H' ? 'height' : null);
-  const size = Number(s.slice(1));
-  if (!mode || !Number.isFinite(size) || size <= 0) {
-    throw new Error(`Invalid sprite size rule: ${ruleStr}`);
-  }
-  return { mode, size };
-}
-
-function buildSpriteRuleMaps(catalogData, spriteScale) {
-  const presets = spriteScale?.plantSizePresets || {};
-  speciesRuleMap = {};
-  for (const sp of catalogData.species || []) {
-    const rawRule = presets[sp.size] || sp.size;
-    speciesRuleMap[sp.id] = parseSizeRule(rawRule);
-  }
-  decorRuleMap = {};
-  for (const dc of catalogData.decor || []) {
-    decorRuleMap[dc.id] = parseSizeRule(dc.size);
-  }
-}
-
-function getSpriteRenderDims(spec, dims, spriteScaleConfig) {
-  const { standardSpriteWidth = 220, tileWidth = 68.8, stageRatios = {} } = spriteScaleConfig || {};
-  const uniformScale = tileWidth / standardSpriteWidth;
-  const naturalW = dims.w || standardSpriteWidth;
-  const naturalH = dims.h || standardSpriteWidth;
-  const aspect = naturalW / naturalH;
-
-  let ruleObj;
-  let ratio = 1.0;
-
-  if (spec.itemId) {
-    ruleObj = decorRuleMap[spec.itemId];
-  } else {
-    ruleObj = speciesRuleMap[spec.speciesId];
-    const sk = spec.stageKey || 'Lv5';
-    ratio = stageRatios[sk] != null ? Number(stageRatios[sk]) : 1.0;
-  }
-  if (!ruleObj) throw new Error(`Missing sprite rule for ${spec.itemId || spec.speciesId}`);
-
-  let renderW, renderH;
-  if (ruleObj.mode === 'height') {
-    renderH = ruleObj.size * ratio * uniformScale;
-    renderW = renderH * aspect;
-  } else {
-    renderW = ruleObj.size * ratio * uniformScale;
-    renderH = renderW / aspect;
-  }
-
-  return { renderW, renderH };
-}
-
-function getPlantSpriteSpec(sp, pState) {
-  const st = pState.evalState || {};
-  const stage = st.stage; // 'growing' | 'grown' | 'withering' | 'dead'
-  const fileName = sp.file || `${sp.id}_${sp.name}.webp`;
-
-  if (stage === 'grown') {
-    const dir = st.isPerfect ? 'perfect' : 'Lv5';
-    return { path: `./assets/plants/${dir}/${fileName}`, stageKey: dir, speciesId: sp.id };
-  }
-
-  const rawLv = st.level || calcPlantLevel(st.progress || 0, pState.requiredDays || sp.requiredDays);
-  const lv = Math.min(4, Math.max(1, rawLv));
-
-  if (stage === 'dead') {
-    return { path: `./assets/plants/Lv${lv}_dead/${fileName}`, stageKey: `Lv${lv}_dead`, speciesId: sp.id };
-  }
-  if (stage === 'withering') {
-    return { path: `./assets/plants/Lv${lv}_wilt/${fileName}`, stageKey: `Lv${lv}_wilt`, speciesId: sp.id };
-  }
-  return { path: `./assets/plants/Lv${lv}/${fileName}`, stageKey: `Lv${lv}`, speciesId: sp.id };
-}
-
 function getDecorSpriteSpec(itemId) {
-  const fallback = catalog?.decor?.[0] || { id: 'dec_bench', name: '暖木小長椅' };
-  const dc = (store && store.decorMap && store.decorMap[itemId]) || fallback;
-  const fileName = dc.file || `${dc.id}_${dc.name}.webp`;
-  return { path: `./assets/decor/${fileName}`, itemId: dc.id, anchorY: dc.anchorY, offsetX: dc.offsetX };
+  const item = store?.getDecorItem(itemId);
+  return resolveDecorSpriteSpec(itemId, item ? { [itemId]: item } : null, catalog?.decor?.[0]);
 }
 
 function getDecorItemsForRegion(region) {
@@ -885,7 +407,7 @@ function groupStoredPlants(plantsMap) {
       groups.set(key, {
         key,
         sample: p,
-        species: store.speciesMap[p.speciesId] || catalog.species[0],
+        species: store.getSpecies(p.speciesId) || catalog.species[0],
         isPerfect: isPerf,
         count: 1
       });
@@ -900,7 +422,7 @@ function groupStoredPlants(plantsMap) {
 function formatStoredPlantOriginLabel(storedPlant, orderedRegions) {
   const found = (orderedRegions || []).find(item => item.region?.id === storedPlant.originGardenId);
   if (found) {
-    const g = store.state.gardens[found.gardenId];
+    const g = store.getGarden(found.gardenId);
     const scopeName = g?.type === 'group' ? g.name : '個人花園';
     return `${storedPlant.month} ・ ${scopeName}`;
   }
@@ -919,633 +441,6 @@ function renderPlantPreviewHTML(sp, plantState = null, { clearSkeleton = false }
     ? ` onload="this.parentElement?.classList.remove('img-skeleton')"`
     : '';
   return `<img src="${spec.path}?v=${ASSET_VER}" alt="${escapeHtml(sp.name)}" decoding="async"${onLoadAttr} data-detail-preview="1"${flipStyle} class="w-full h-full object-contain drop-shadow-sm"/>`;
-}
-
-// 島嶼幾何唯一事實來源：由 ISLAND_DIMS 與 tileWidth 單一推導單格尺寸與島嶼上下極值
-const BASE_GRID_N = 5;
-const DEFAULT_TILE_WIDTH = 68.8;
-const BASE_GRID_HALF_H = 91;
-const BASE_GRID_CENTER_Y = -64;
-const BASE_ISLAND_TOP_Y = -175;
-const CANOPY_HEADROOM = 62.3;
-
-const HOME_VB_X = -215;
-const HOME_VB_W = 430;
-const HOME_VB_H = 450;
-const FULL_VB_X = -300;
-const FULL_VB_W = 600;
-const FULL_VB_H = 580;
-
-const ISLAND_X_EDGE_PAD_PX = 20;
-const ISLAND_BOT_PAD_PX = 84;
-const ISLAND_FULL_TOP_PAD_PX = 44; // 最高樹冠（(0,0) 完美神木）距全螢幕上方橫幅留白
-
-// 5x5~9x9 島嶼底座已實體裁切去除底部無意義純透明空白
-// 此處對應各尺寸在 SVG 幾何空間中的真實寬高
-const ISLAND_DIMS = {
-  5: { w: 420, h: 410 },
-  6: { w: 504, h: 462 },
-  7: { w: 588, h: 524 },
-  8: { w: 672, h: 584 },
-  9: { w: 756, h: 645 }
-};
-
-function getIslandGeometry(regionSize, dimsTable = ISLAND_DIMS, tileWidth = DEFAULT_TILE_WIDTH) {
-  const N = Math.min(9, Math.max(BASE_GRID_N, Number(regionSize) || BASE_GRID_N));
-  const islandScale = N / BASE_GRID_N;
-  const baseDims = dimsTable[BASE_GRID_N] || ISLAND_DIMS[BASE_GRID_N];
-  const dims = dimsTable[N] || { w: baseDims.w * islandScale, h: baseDims.h * islandScale };
-  const islW = dims.w;
-  const islH = dims.h;
-  const islX = -islW / 2;
-  const islY = BASE_ISLAND_TOP_Y * islandScale;
-  const cellW = (Number(tileWidth) || DEFAULT_TILE_WIDTH) / 2;
-  const cellH = BASE_GRID_HALF_H / BASE_GRID_N;
-  const gridCenterY = BASE_GRID_CENTER_Y * islandScale;
-  const gridHalfH = BASE_GRID_HALF_H * islandScale;
-  return {
-    N,
-    islandScale,
-    islW,
-    islH,
-    islX,
-    islY,
-    landHalfW: islW / 2,
-    bottomY: islY + islH,
-    fullCenterY: islY + islH / 2,
-    homeCenterY: islY + 0.3 * islW,
-    cellW,
-    cellH,
-    gridHalfW: cellW * N,
-    gridHalfH,
-    gridCenterY,
-    islandTop: gridCenterY - gridHalfH - CANOPY_HEADROOM,
-    grassBottom: gridCenterY + gridHalfH
-  };
-}
-
-function gridCellToIslandCoord(x, y, N, tileWidth = config?.spriteScale?.tileWidth || DEFAULT_TILE_WIDTH) {
-  const geom = getIslandGeometry(N, ISLAND_DIMS, tileWidth);
-  const u = (x + 0.5) / geom.N;
-  const v = (y + 0.5) / geom.N;
-  return {
-    x: (u - v) * geom.gridHalfW,
-    y: geom.gridCenterY + (u + v - 1.0) * geom.gridHalfH,
-    cellW: geom.cellW,
-    cellH: geom.cellH
-  };
-}
-
-function getIslandTransform(pan, zoom) {
-  const p = pan || { x: 0, y: 0 };
-  const z = zoom || 1;
-  return `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)}) scale(${z.toFixed(3)})`;
-}
-
-/**
- * Compute uniform SVG preserveAspectRatio="xMidYMid meet" scale from element rect to viewBox.
- * @param {{ width: number, height: number }} rect
- * @param {{ width: number, height: number }} vb
- * @returns {number}
- */
-export function computeSvgViewportScale(rect, vb) {
-  if (!rect || !vb) return 0;
-  const rw = Number(rect.width);
-  const rh = Number(rect.height);
-  const vw = Number(vb.width);
-  const vh = Number(vb.height);
-  if (!(rw > 0) || !(rh > 0) || !(vw > 0) || !(vh > 0)) return 0;
-  return Math.min(rw / vw, rh / vh);
-}
-
-/**
- * Compute aligned SVG viewBox metrics for 'home' or 'full' island mode without DOM access.
- * @param {'home' | 'full'} mode
- * @param {number} regionSize
- * @param {{ svgRect: { top: number, width: number, height: number }, cardRect?: { top: number, width: number, height: number }, zoneTop?: number, zoneBottom?: number, targetScreenY?: number, winH?: number, navTop?: number }} viewport
- * @param {Record<number, { w: number, h: number }>} [dims=ISLAND_DIMS]
- * @returns {{ x: number, y: number, width: number, height: number, scale: number, viewBox: string } | null}
- */
-export function computeIslandViewBox(mode, regionSize, viewport, dims = ISLAND_DIMS) {
-  if (mode !== 'home' && mode !== 'full') {
-    throw new Error(`Invalid island viewBox mode: ${mode}`);
-  }
-  if (!viewport || !viewport.svgRect) return null;
-
-  const geom = getIslandGeometry(regionSize, dims);
-  if (mode === 'home') {
-    const sr = viewport.svgRect;
-    const cr = viewport.cardRect || sr;
-    const scale = computeSvgViewportScale(sr, { width: HOME_VB_W, height: HOME_VB_H });
-    if (!scale || !(Number(cr.width) > 0) || !(Number(cr.height) > 0)) return null;
-    const targetScreenY = Number.isFinite(viewport.targetScreenY)
-      ? Number(viewport.targetScreenY)
-      : (Number(viewport.zoneTop) + Number(viewport.zoneBottom)) / 2;
-    const svgBaseCenterY = Number(cr.top) + Number(cr.height) / 2;
-    if (!Number.isFinite(targetScreenY) || !Number.isFinite(svgBaseCenterY)) return null;
-    const vbCy = geom.homeCenterY - (targetScreenY - svgBaseCenterY) / scale;
-    const y = vbCy - HOME_VB_H / 2;
-    return {
-      x: HOME_VB_X,
-      y,
-      width: HOME_VB_W,
-      height: HOME_VB_H,
-      scale,
-      viewBox: `${HOME_VB_X} ${y.toFixed(1)} ${HOME_VB_W} ${HOME_VB_H}`
-    };
-  }
-
-  const sr = viewport.svgRect;
-  const scale = computeSvgViewportScale(sr, { width: FULL_VB_W, height: FULL_VB_H });
-  const winH = Number(viewport.winH);
-  if (!scale || !Number.isFinite(winH)) return null;
-  const navTop = Number.isFinite(viewport.navTop) ? Number(viewport.navTop) : winH - 65;
-  // 目標中心：對齊至視窗中心下方 50px；底線：泥土尖端絕不插入最下方選單
-  const targetScreenY = winH / 2 + 50;
-  const svgBaseCenterY = Number(sr.top) + Number(sr.height) / 2;
-  if (!Number.isFinite(svgBaseCenterY)) return null;
-  const vbCyTarget = geom.fullCenterY - (targetScreenY - svgBaseCenterY) / scale;
-  const vbCyMin = geom.bottomY - ((navTop - 12) - svgBaseCenterY) / scale;
-  const vbCy = Math.max(vbCyTarget, vbCyMin);
-  const y = vbCy - FULL_VB_H / 2;
-  return {
-    x: FULL_VB_X,
-    y,
-    width: FULL_VB_W,
-    height: FULL_VB_H,
-    scale,
-    viewBox: `${FULL_VB_X} ${y.toFixed(1)} ${FULL_VB_W} ${FULL_VB_H}`
-  };
-}
-
-/**
- * Clamp island pan (x, y) within safe viewport bounds for the given zoom and region size.
- * @param {{ containerRect: { width: number, height: number }, svgRect: { width: number, height: number }, viewBox: { x: number, y: number, width: number, height: number }, panX?: number, panY?: number, zoom?: number, regionSize?: number, topPadPx?: number, botPadPx?: number, xEdgePadPx?: number, dims?: Record<number, { w: number, h: number }> }} [params]
- * @returns {{ x: number, y: number }}
- */
-export function clampIslandPanMetrics({
-  containerRect,
-  svgRect,
-  viewBox,
-  panX = 0,
-  panY = 0,
-  zoom = 1,
-  regionSize = BASE_GRID_N,
-  topPadPx = ISLAND_FULL_TOP_PAD_PX,
-  botPadPx = ISLAND_BOT_PAD_PX,
-  xEdgePadPx = ISLAND_X_EDGE_PAD_PX,
-  dims = ISLAND_DIMS
-} = {}) {
-  const px = Number(panX) || 0;
-  const py = Number(panY) || 0;
-  const z = Number(zoom) || 1;
-  const scale = computeSvgViewportScale(svgRect, viewBox);
-  if (
-    !containerRect ||
-    !(Number(containerRect.width) > 0) ||
-    !(Number(containerRect.height) > 0) ||
-    !scale
-  ) {
-    return { x: px, y: py };
-  }
-
-  const vbCx = Number(viewBox.x) + Number(viewBox.width) / 2;
-  const vbCy = Number(viewBox.y) + Number(viewBox.height) / 2;
-  const halfStageW = (Number(containerRect.width) / 2) / scale;
-  const halfStageH = (Number(containerRect.height) / 2) / scale;
-  const stageTop = vbCy - halfStageH;
-  const stageBottom = vbCy + halfStageH;
-
-  const geom = getIslandGeometry(regionSize, dims);
-  const overflowX = z * geom.landHalfW - halfStageW;
-  const maxPanX = overflowX <= 0 ? 0 : overflowX + Math.min(xEdgePadPx / scale, overflowX);
-  const rawX = Math.max(vbCx - maxPanX, Math.min(vbCx + maxPanX, px));
-  const x = rawX === 0 ? 0 : rawX;
-
-  const maxPy = 220 * Math.max(1, z);
-  const minPyTop = (stageTop + topPadPx / scale) - z * geom.islandTop;
-  const minPyBot = (stageBottom - botPadPx / scale) - z * geom.grassBottom;
-  const minPy = Math.min(0, Math.min(maxPy, Math.min(minPyTop, minPyBot)));
-  const rawY = Math.max(minPy, Math.min(maxPy, py));
-  const y = rawY === 0 ? 0 : rawY;
-
-  return { x, y };
-}
-
-function renderIsometricIsland(evalData, options = {}) {
-  const { region, plantsWithState, decorList } = evalData;
-  const theme = region.theme || 'flowerbed';
-  const isPlacing = Boolean(options.placingMode);
-  const pan = options.pan || { x: 0, y: 0 };
-  const zoom = options.zoom || 1;
-  const resolveSpriteDims = options.getSpriteDims;
-
-  const { standardSpriteWidth, tileWidth, maxAdjacentTiles } = config.spriteScale;
-  const geom = getIslandGeometry(region.size, ISLAND_DIMS, tileWidth);
-  const islandUrl = options.islandUrl || `./assets/islands/${theme}_${geom.N}x${geom.N}.webp?v=${ASSET_VER}`;
-  const islandStatus = options.islandStatus || 'loaded';
-  const cx = (geom.islX + geom.islW / 2).toFixed(1);
-  const cy = (geom.islY + geom.islH * 0.56).toFixed(1);
-  const placeholderSvg = islandStatus === 'loaded' ? '' : `
-    <g>
-      <polygon points="${cx},${(geom.islY + geom.islH * 0.34).toFixed(1)} ${(geom.islX + geom.islW * 0.86).toFixed(1)},${cy} ${cx},${(geom.islY + geom.islH * 0.78).toFixed(1)} ${(geom.islX + geom.islW * 0.14).toFixed(1)},${cy}"
-               fill="${islandStatus === 'error' ? '#fdecec' : '#e2f1ea'}" fill-opacity="0.88"
-               stroke="${islandStatus === 'error' ? '#d97777' : '#74a895'}" stroke-width="2" stroke-dasharray="6 4"/>
-      ${islandStatus === 'error' ? `
-        <g data-island-retry="1" class="cursor-pointer">
-          <rect x="${Number(cx) - 86}" y="${Number(cy) - 16}" width="172" height="32" rx="16" fill="#fffdf8" stroke="#c96b6b" stroke-width="1.5"/>
-          <text x="${cx}" y="${Number(cy) + 4}" text-anchor="middle" fill="#9f2e2e" font-size="12" font-weight="700">島嶼圖載入失敗・點此重試</text>
-        </g>
-      ` : `
-        <text x="${cx}" y="${Number(cy) + 4}" text-anchor="middle" fill="#2b5e4e" font-size="13" font-weight="700">小島載入中…</text>
-      `}
-    </g>`;
-  const svg = `
-    ${placeholderSvg}
-    <image href="${islandUrl}" x="${geom.islX.toFixed(1)}" y="${geom.islY.toFixed(1)}" width="${geom.islW.toFixed(1)}" height="${geom.islH.toFixed(1)}" preserveAspectRatio="none"${islandStatus === 'error' ? ' opacity="0.15"' : ''}/>`;
-
-  const maxAdjacentWidth = tileWidth * maxAdjacentTiles;
-  const byCoord = new Map();
-  const scaleInputs = [];
-  const registerEntry = (x, y, spec, flipped = false) => {
-    const key = `${Number(x)},${Number(y)}`;
-    if (byCoord.has(key)) return;
-    const dims = resolveSpriteDims(spec.path, standardSpriteWidth);
-    const { renderW, renderH } = getSpriteRenderDims(spec, dims, config.spriteScale);
-    byCoord.set(key, { spec, dims, width: renderW, height: renderH, flipped: Boolean(flipped) });
-    scaleInputs.push({ key, x: Number(x), y: Number(y), width: renderW });
-  };
-
-  for (const p of plantsWithState) {
-    const sp = store.speciesMap[p.speciesId] || catalog.species[0];
-    registerEntry(p.x, p.y, getPlantSpriteSpec(sp, p), Boolean(p.flipped));
-  }
-  for (const d of decorList) {
-    registerEntry(d.x, d.y, getDecorSpriteSpec(d.itemId), Boolean(d.flipped));
-  }
-
-  const effectiveWidths = computeNeighborAdjustedScales(scaleInputs, maxAdjacentWidth);
-
-  const coords = [];
-  for (let x = 0; x < geom.N; x++) {
-    for (let y = 0; y < geom.N; y++) coords.push({ x, y });
-  }
-  coords.sort((a, b) => (a.x + a.y) - (b.x + b.y) || (a.x - a.y) - (b.x - b.y));
-
-  const overlays = [...(catalog?.islandOverlays?.[`${theme}_${geom.N}x${geom.N}`] || [])].sort((a, b) => a.depth - b.depth);
-  let ovIdx = 0;
-
-  let spritesLayer = '';
-  let hitAndSlotsLayer = '';
-  const appendOverlay = (ov) => {
-    const ox = geom.islX + ov.rx * geom.islW;
-    const oy = geom.islY + ov.ry * geom.islH;
-    const ow = ov.rw * geom.islW;
-    const oh = ov.rh * geom.islH;
-    spritesLayer += `<image href="./assets/islands/overlays/${ov.file}?v=${ASSET_VER}" x="${ox.toFixed(2)}" y="${oy.toFixed(2)}" width="${ow.toFixed(2)}" height="${oh.toFixed(2)}" preserveAspectRatio="none" data-island-overlay="${ov.file}" style="pointer-events:none;"/>`;
-  };
-
-  for (const { x, y } of coords) {
-    const cellDepth = x + y;
-    while (ovIdx < overlays.length && overlays[ovIdx].depth < cellDepth) {
-      appendOverlay(overlays[ovIdx++]);
-    }
-    const c = gridCellToIslandCoord(x, y, geom.N, tileWidth);
-    const key = `${x},${y}`;
-    const entry = byCoord.get(key);
-    const isOccupied = Boolean(entry);
-    const isForbidden = isCellForbidden(region, x, y, config);
-
-    if (entry) {
-      const w = effectiveWidths.get(key) || entry.width;
-      const h = w * (entry.height / entry.width);
-      const anchorY = entry.spec.anchorY ?? 0.80;
-      const offsetX = entry.spec.offsetX ?? 0;
-      const sx = c.x - w / 2 + w * offsetX;
-      const sy = c.y - h * anchorY;
-      const flipAttr = entry.flipped ? ` transform="translate(${(2 * c.x).toFixed(1)}, 0) scale(-1, 1)"` : '';
-      spritesLayer += `<image href="${entry.spec.path}?v=${ASSET_VER}" x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"${flipAttr} ${isPlacing ? 'opacity="0.38"' : ''} style="pointer-events:none;"/>`;
-    }
-
-    if (isPlacing && !isOccupied && !isForbidden) {
-      hitAndSlotsLayer += `
-        <ellipse cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" rx="${(c.cellW * 0.58).toFixed(1)}" ry="${(c.cellH * 0.58).toFixed(1)}"
-          fill="rgba(255,253,248,0.85)" stroke="#1d4237" stroke-width="1.8" stroke-dasharray="3 2" class="slot-pulse" style="pointer-events:none;"/>`;
-    }
-
-    if (options.interactive && (isOccupied || !isForbidden)) {
-      const hitScale = isPlacing ? 1.12 : 0.98;
-      const pts = [
-        `${c.x.toFixed(1)},${(c.y - c.cellH * hitScale).toFixed(1)}`,
-        `${(c.x + c.cellW * hitScale).toFixed(1)},${c.y.toFixed(1)}`,
-        `${c.x.toFixed(1)},${(c.y + c.cellH * hitScale).toFixed(1)}`,
-        `${(c.x - c.cellW * hitScale).toFixed(1)},${c.y.toFixed(1)}`
-      ].join(' ');
-      hitAndSlotsLayer += `<polygon points="${pts}" fill="transparent" class="cursor-pointer hover:fill-white/30 transition" data-cell-x="${x}" data-cell-y="${y}"/>`;
-    }
-  }
-  while (ovIdx < overlays.length) appendOverlay(overlays[ovIdx++]);
-
-  return `<g class="island-pan-layer" transform="${getIslandTransform(pan, zoom)}">${svg}${spritesLayer}${hitAndSlotsLayer}</g>`;
-}
-
-function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
-  let context = null;
-  let pan = { x: 0, y: 0 };
-  let zoom = 1;
-  let didDrag = false;
-  const spriteSizeCache = new Map();
-  let spriteRenderQueued = false;
-  const islandLoadStatus = new Map();
-  const islandRetryCount = new Map();
-
-  const getIslandAssetState = (region) => {
-    const N = Math.min(9, Math.max(5, region.size));
-    const baseKey = `${region.theme}_${N}x${N}`;
-    const nonce = islandRetryCount.get(baseKey) || 0;
-    const url = `./assets/islands/${baseKey}.webp?v=${ASSET_VER}${nonce ? `&r=${nonce}` : ''}`;
-    let status = islandLoadStatus.get(url);
-    if (!status) {
-      const img = new Image();
-      img.onload = () => {
-        if (islandLoadStatus.get(url) === 'loaded') return;
-        islandLoadStatus.set(url, 'loaded');
-        if (context) render(context.viewGarden, context.evalData);
-      };
-      img.onerror = () => {
-        islandLoadStatus.set(url, 'error');
-        if (context) render(context.viewGarden, context.evalData);
-      };
-      img.src = url;
-      if (img.complete && img.naturalWidth > 0) {
-        status = 'loaded';
-        islandLoadStatus.set(url, 'loaded');
-      } else {
-        status = 'loading';
-        islandLoadStatus.set(url, 'loading');
-      }
-    }
-    return { url, status, baseKey };
-  };
-
-  const getSpriteDims = (path, fallbackSize) => {
-    const cached = spriteSizeCache.get(path);
-    if (cached && cached !== 'loading') return cached;
-    if (!cached) {
-      spriteSizeCache.set(path, 'loading');
-      const img = new Image();
-      img.onload = () => {
-        spriteSizeCache.set(path, {
-          w: img.naturalWidth || fallbackSize,
-          h: img.naturalHeight || fallbackSize
-        });
-        if (!spriteRenderQueued) {
-          spriteRenderQueued = true;
-          requestAnimationFrame(() => {
-            spriteRenderQueued = false;
-            if (context) render(context.viewGarden, context.evalData);
-          });
-        }
-      };
-      img.onerror = () => {
-        spriteSizeCache.set(path, { w: fallbackSize, h: fallbackSize });
-      };
-      img.src = `${path}?v=${ASSET_VER}`;
-    }
-    return { w: fallbackSize, h: fallbackSize };
-  };
-
-  const alignViewBox = (mode, regionSize) => {
-    if (mode === 'home') {
-      const homeCard = document.getElementById('home-garden-card');
-      const homeSvg = document.getElementById('home-island-svg');
-      const carousel = document.getElementById('essay-carousel');
-      const pill = document.querySelector('#home-floating-info .sky-pill');
-      if (!homeCard || !homeSvg || !carousel || !pill) return;
-      const padBot = parseFloat(getComputedStyle(carousel).paddingBottom) || 0;
-      const res = computeIslandViewBox('home', regionSize, {
-        svgRect: homeSvg.getBoundingClientRect(),
-        cardRect: homeCard.getBoundingClientRect(),
-        zoneTop: carousel.getBoundingClientRect().bottom - padBot,
-        zoneBottom: pill.getBoundingClientRect().top
-      });
-      if (res) homeSvg.setAttribute('viewBox', res.viewBox);
-      return;
-    }
-
-    const fullSvg = document.getElementById('full-island-svg');
-    if (!fullSvg) return;
-    const winH = window.innerHeight;
-    const navEl = document.getElementById('garden-bottom-nav');
-    const res = computeIslandViewBox('full', regionSize, {
-      svgRect: fullSvg.getBoundingClientRect(),
-      winH,
-      navTop: navEl ? navEl.getBoundingClientRect().top : winH - 65
-    });
-    if (res) fullSvg.setAttribute('viewBox', res.viewBox);
-  };
-
-  const clampPan = (containerEl, svgEl, px, py, z) => clampIslandPanMetrics({
-    containerRect: containerEl.getBoundingClientRect(),
-    svgRect: svgEl.getBoundingClientRect(),
-    viewBox: svgEl.viewBox.baseVal,
-    panX: px,
-    panY: py,
-    zoom: z,
-    regionSize: context?.evalData?.region?.size || BASE_GRID_N,
-    topPadPx: ISLAND_FULL_TOP_PAD_PX
-  });
-
-  const render = (viewGarden, evalData) => {
-    context = { viewGarden, evalData };
-    const islandAsset = getIslandAssetState(evalData.region);
-    if (getScreen() === 'home') {
-      const homeSvg = document.getElementById('home-island-svg');
-      alignViewBox('home', evalData.region.size);
-      homeSvg.innerHTML = renderIsometricIsland(evalData, {
-        interactive: false,
-        placingMode: false,
-        pan: { x: 0, y: 0 },
-        zoom: 1,
-        getSpriteDims,
-        islandUrl: islandAsset.url,
-        islandStatus: islandAsset.status
-      });
-      requestAnimationFrame(() => {
-        if (getScreen() === 'home' && context) alignViewBox('home', context.evalData.region.size);
-      });
-      return;
-    }
-
-    const fullVp = document.getElementById('full-garden-viewport');
-    const fullSvg = document.getElementById('full-island-svg');
-    alignViewBox('full', evalData.region.size);
-    pan = clampPan(fullVp, fullSvg, pan.x, pan.y, zoom);
-    fullSvg.innerHTML = renderIsometricIsland(evalData, {
-      interactive: true,
-      placingMode: isPlacingMode(),
-      pan,
-      zoom,
-      getSpriteDims,
-      islandUrl: islandAsset.url,
-      islandStatus: islandAsset.status
-    });
-    requestAnimationFrame(() => {
-      if (getScreen() === 'garden' && context) alignViewBox('full', context.evalData.region.size);
-    });
-  };
-
-  const alignActiveViewBox = () => {
-    if (!context) return;
-    const screen = getScreen();
-    if (screen === 'home') alignViewBox('home', context.evalData.region.size);
-    else if (screen === 'garden') alignViewBox('full', context.evalData.region.size);
-  };
-
-  const resetView = () => {
-    pan = { x: 0, y: 0 };
-    zoom = 1;
-  };
-
-  const retryVisibleIsland = () => {
-    if (!context) return false;
-    const reg = context.evalData.region;
-    const baseKey = `${reg.theme}_${Math.min(9, Math.max(5, reg.size))}x${Math.min(9, Math.max(5, reg.size))}`;
-    islandRetryCount.set(baseKey, (islandRetryCount.get(baseKey) || 0) + 1);
-    render(context.viewGarden, context.evalData);
-    return true;
-  };
-
-  const bind = () => {
-    const containerEl = document.getElementById('full-garden-viewport');
-    const svgEl = document.getElementById('full-island-svg');
-    if (!containerEl || !svgEl) return;
-
-    const activePointers = new Map();
-    let panStart = null;
-    let pinchStart = null;
-
-    const applyTransform = () => {
-      const g = svgEl.querySelector('.island-pan-layer');
-      if (g) g.setAttribute('transform', getIslandTransform(pan, zoom));
-    };
-
-    const applyZoomFrom = (targetZoom, anchorVb, origZoom, origPanX, origPanY, origVb = anchorVb) => {
-      const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom));
-      const ratio = newZoom / origZoom;
-      zoom = newZoom;
-      pan = clampPan(
-        containerEl,
-        svgEl,
-        anchorVb.x - (origVb.x - origPanX) * ratio,
-        anchorVb.y - (origVb.y - origPanY) * ratio,
-        newZoom
-      );
-      applyTransform();
-    };
-
-    const screenToVb = (clientX, clientY) => {
-      const rect = svgEl.getBoundingClientRect();
-      const vb = svgEl.viewBox.baseVal;
-      const scale = computeSvgViewportScale(rect, vb) || 1;
-      return {
-        x: vb.x + vb.width / 2 + (clientX - (rect.left + rect.width / 2)) / scale,
-        y: vb.y + vb.height / 2 + (clientY - (rect.top + rect.height / 2)) / scale,
-        pxToVb: 1 / scale
-      };
-    };
-
-    const startPinch = () => {
-      const [p1, p2] = [...activePointers.values()];
-      const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
-      const midVb = screenToVb((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
-      pinchStart = { dist, midVbX: midVb.x, midVbY: midVb.y, zoom, panX: pan.x, panY: pan.y };
-      panStart = null;
-      didDrag = true;
-    };
-
-    containerEl.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button')) return;
-      if (e.pointerType === 'mouse') activePointers.clear();
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activePointers.size === 2) {
-        startPinch();
-      } else if (activePointers.size === 1) {
-        pinchStart = null;
-        panStart = { ptrId: e.pointerId, clientX: e.clientX, clientY: e.clientY, panX: pan.x, panY: pan.y };
-        didDrag = false;
-      }
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (!activePointers.has(e.pointerId)) return;
-      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-      if (activePointers.size === 2 && pinchStart) {
-        const [p1, p2] = [...activePointers.values()];
-        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        const newMidVb = screenToVb((p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
-        applyZoomFrom(
-          pinchStart.zoom * (dist / pinchStart.dist),
-          newMidVb,
-          pinchStart.zoom,
-          pinchStart.panX,
-          pinchStart.panY,
-          { x: pinchStart.midVbX, y: pinchStart.midVbY }
-        );
-        return;
-      }
-
-      if (activePointers.size === 1 && panStart && panStart.ptrId === e.pointerId) {
-        const dx = e.clientX - panStart.clientX;
-        const dy = e.clientY - panStart.clientY;
-        if (Math.hypot(dx, dy) > 6) didDrag = true;
-        if (didDrag) {
-          const { pxToVb } = screenToVb(e.clientX, e.clientY);
-          pan = clampPan(containerEl, svgEl, panStart.panX + dx * pxToVb, panStart.panY + dy * pxToVb, zoom);
-          applyTransform();
-        }
-      }
-    });
-
-    const endPtr = (e) => {
-      if (!activePointers.has(e.pointerId)) return;
-      activePointers.delete(e.pointerId);
-      if (activePointers.size === 1) {
-        const [remainId, pos] = [...activePointers.entries()][0];
-        pinchStart = null;
-        panStart = { ptrId: remainId, clientX: pos.x, clientY: pos.y, panX: pan.x, panY: pan.y };
-      } else if (activePointers.size === 0) {
-        pinchStart = null;
-        panStart = null;
-        setTimeout(() => { didDrag = false; }, 30);
-      }
-    };
-    window.addEventListener('pointerup', endPtr);
-    window.addEventListener('pointercancel', endPtr);
-
-    containerEl.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const midVb = screenToVb(e.clientX, e.clientY);
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
-      applyZoomFrom(zoom * factor, midVb, zoom, pan.x, pan.y);
-    }, { passive: false });
-
-    svgEl.onclick = (e) => {
-      if (didDrag || !context) return;
-      if (e.target.closest('[data-island-retry]')) {
-        retryVisibleIsland();
-        return;
-      }
-      const poly = e.target.closest('[data-cell-x]');
-      if (!poly) return;
-      const x = parseInt(poly.dataset.cellX, 10);
-      const y = parseInt(poly.dataset.cellY, 10);
-      onCellClick(context.viewGarden.id, context.evalData, x, y);
-    };
-  };
-
-  return { render, alignActiveViewBox, resetView, bind, retryVisibleIsland };
 }
 
 // ============================================================================
@@ -1586,10 +481,10 @@ function renderEssayCardHtml(e, idx, { uid, user, todayKey, garden, compact = fa
   const avatarCls = isDemo || isAuthor
     ? 'bg-[#2b5e4e] text-[#fffdf8]'
     : 'bg-[#df8a2b]/20 text-[#9a5210] border border-[#df8a2b]/35';
-  const { myReaction } = getEssayReactionSummary(e, uid);
+  const { myReaction } = reactionTray.getSummary(e, uid);
   const footerRight = hideReactions
     ? `<span class="text-[#786b5e]/80 shrink-0" title="私密隨筆">${icon('lock', 'w-3.5 h-3.5')}</span>`
-    : `<button type="button" data-react-btn="${e.id}" data-tray-align="right" data-active-reaction="${myReaction || ''}" aria-label="${escapeHtml(getReactionAriaLabel(e, uid))}" class="inline-flex items-center gap-0.5 shrink-0 py-0.5 -my-0.5 rounded-full transition">${renderReactionBtnInner(e, uid)}</button>`;
+    : `<button type="button" data-react-btn="${e.id}" data-tray-align="right" data-active-reaction="${myReaction || ''}" aria-label="${escapeHtml(reactionTray.getAriaLabel(e, uid))}" class="inline-flex items-center gap-0.5 shrink-0 py-0.5 -my-0.5 rounded-full transition">${reactionTray.renderBtnInner(e, uid)}</button>`;
   const card = resolveEssayCardStyle(e);
   const sizeCls = compact
     ? 'w-[42%] min-w-[150px] h-[clamp(152px,23vh,198px)] pt-11 pb-2.5 px-[17px]'
@@ -1654,8 +549,8 @@ function bindEssayCards(containerEl) {
 }
 
 function renderScreen() {
-  const uid = store.state.currentUserId;
-  const user = store.state.users[uid];
+  const uid = store.getCurrentUserId();
+  const user = store.currentUser();
   const activeGarden = store.currentGarden();
 
   // 取得依時間排序的所有月份區域清單，供左右箭頭切換
@@ -1671,7 +566,7 @@ function renderScreen() {
     gardenName: activeGarden.name,
     ...store.getEvaluatedRegion(activeGarden.id, activeGarden.activeRegionId)
   };
-  const viewGarden = store.state.gardens[currentViewItem.gardenId] || activeGarden;
+  const viewGarden = store.getGarden(currentViewItem.gardenId) || activeGarden;
   const evalData = currentViewItem;
 
   const hasPrevMonth = curIdx > 0;
@@ -1687,7 +582,7 @@ function renderScreen() {
   };
 
   const todayKey = store.currentDayKey(activeGarden);
-  const gardenDay = activeGarden.days[todayKey] || { seedsGiven: 0, writers: {} };
+  const { seedsGiven: activeSeedsGiven, dailyCap: activeDailyCap } = store.getTodaySeedQuota(activeGarden);
   const activeSeedBag = store.getActiveSeedBag(activeGarden, user);
   const bagCount = Object.values(activeSeedBag).reduce((a, b) => a + b, 0);
   const mult = store.getCurrentUserMultiplier();
@@ -1735,8 +630,8 @@ function renderScreen() {
   bgManager.setScreen(ui.screen);
 
   if (ui.screen === 'home') {
-    const seedsGiven = gardenDay.seedsGiven || 0;
-    const dailyCap = getDailySeedCap(activeGarden, config);
+    const seedsGiven = activeSeedsGiven;
+    const dailyCap = activeDailyCap;
     const personalGroupFull = isGroup && getUserGroupSeedsUsedToday(user, todayKey) >= dailyCap;
     const seedsLeft = personalGroupFull ? 0 : Math.max(0, dailyCap - seedsGiven);
     const composerPrompt = isGroup
@@ -1832,7 +727,7 @@ function renderScreen() {
     if (ui.viewingEssayMonth) knownMonths.push(ui.viewingEssayMonth);
     knownMonths.sort();
     let minMonth = knownMonths.length > 0 && knownMonths[0] < todayMonth ? knownMonths[0] : todayMonth;
-    if (store.isCloud && store.state.hasMoreEssayHistory) {
+    if (store.hasMoreEssayHistory()) {
       minMonth = addDays(`${minMonth}-01`, -1).slice(0, 7);
     }
     const maxMonth = knownMonths.length > 0 && knownMonths[knownMonths.length - 1] > todayMonth ? knownMonths[knownMonths.length - 1] : todayMonth;
@@ -1850,8 +745,7 @@ function renderScreen() {
     ui.viewingEssayMonth = activeMonth;
 
     if (
-      store.isCloud &&
-      !store.state.loadedEssayMonths?.[activeMonth] &&
+      !store.isEssayMonthLoaded(activeMonth) &&
       !loadingEssayMonths.has(activeMonth)
     ) {
       loadingEssayMonths.add(activeMonth);
@@ -1982,9 +876,7 @@ function renderScreen() {
     islandStage.render(viewGarden, evalData);
   }
 
-  if (reactionState.tray && !reactionState.tray.btnEl.isConnected) {
-    closeReactionTray();
-  }
+  reactionTray?.syncConnected();
 }
 
 function renderApp() {
@@ -2068,10 +960,10 @@ async function commitDecorPlacement({ gardenId, regionId, itemId, x, y, source }
 }
 
 function requestDecorPlacement({ gardenId, region, itemId, x, y, source, fromPicker = false, btnEl = null }) {
-  const g = store.state.gardens[gardenId];
+  const g = store.getGarden(gardenId);
   const currentMonth = store.currentDayKey(g).slice(0, 7);
   if (region.status !== 'active' || region.month !== currentMonth) {
-    const item = store.decorMap[itemId];
+    const item = store.getDecorItem(itemId);
     const curEnergy = store.currentUser()?.energy ?? 0;
     if (source === 'buy' && item && curEnergy < item.cost) {
       showToast(`能量不足（需要 ${item.cost} 能量，目前僅有 ${curEnergy} 能量）`);
@@ -2201,8 +1093,7 @@ function handleMakeUpClick() {
 function bindDetailFlipBtn(btnEl, { gardenId, regionId, kind, item, box }) {
   if (!btnEl) return;
   const syncFlippedUI = () => {
-    const bucketKey = kind === 'plant' ? 'plants' : 'decor';
-    const liveObj = store.state.gardens[gardenId]?.regions[regionId]?.[bucketKey]?.[item.id];
+    const liveObj = store.getGridItem(gardenId, regionId, kind, item.id);
     const isFlipped = Boolean(liveObj ? liveObj.flipped : item.flipped);
     item.flipped = isFlipped;
     const previewImg = box.querySelector('[data-detail-preview]');
@@ -2229,15 +1120,15 @@ function renderModal() {
   const overlay = document.getElementById('modal-overlay');
   const box = document.getElementById('modal-box');
   if (!ui.activeModal) {
-    closeReactionTray();
+    reactionTray?.close();
     overlay.classList.add('hidden');
     box.innerHTML = '';
     return;
   }
   overlay.classList.remove('hidden');
 
-  const uid = store.state.currentUserId;
-  const user = store.state.users[uid];
+  const uid = store.getCurrentUserId();
+  const user = store.currentUser();
   const garden = store.currentGarden();
 
   // 0. 雲端單一帳密登入／自動建帳彈窗（無獨立註冊頁，重複帳號視為登入）
@@ -2306,10 +1197,9 @@ function renderModal() {
     const makeUp = store.canMakeUpYesterday();
     const isMakeUpMode = ui.modalData?.mode === 'makeup';
     const todayKey = store.currentDayKey(garden);
-    const gDay = garden.days[todayKey] || { seedsGiven: 0 };
-    const dailyCap = getDailySeedCap(garden, config);
+    const { seedsGiven, dailyCap } = store.getTodaySeedQuota(garden);
     const isSeedCapReached = !isMakeUpMode && (
-      (gDay.seedsGiven || 0) >= dailyCap
+      seedsGiven >= dailyCap
       || (isGroup && getUserGroupSeedsUsedToday(user, todayKey) >= dailyCap)
     );
     const evalActive = store.getEvaluatedRegion(garden.id, garden.activeRegionId);
@@ -2453,7 +1343,7 @@ function renderModal() {
   // 2. 完成隨筆後的開種子與能量結算畫面
   if (ui.activeModal === 'reward') {
     const r = ui.modalData;
-    const sp = r.seedSpeciesId ? store.speciesMap[r.seedSpeciesId] : null;
+    const sp = r.seedSpeciesId ? store.getSpecies(r.seedSpeciesId) : null;
     const rarityBadge = {
       common: { label: '普通', cls: 'bg-stone-100 text-stone-800 border-stone-300' },
       rare: { label: '稀有', cls: 'bg-sky-50 text-sky-900 border-sky-300' },
@@ -2525,10 +1415,10 @@ function renderModal() {
     const { isDemo, isAuthor, isGroup, hideReactions, authorDisplayName } = resolveEssayMeta(e, uid, garden);
     let selectedCardId = resolveEssayCardStyle(e).id;
     const initCard = CARD_STYLE_MAP[selectedCardId];
-    const { myReaction } = getEssayReactionSummary(e, uid);
+    const { myReaction } = reactionTray.getSummary(e, uid);
     const modalReactBtnHtml = hideReactions
       ? ''
-      : `<button type="button" data-react-btn="${e.id}" data-tray-align="left" data-active-reaction="${myReaction || ''}" aria-label="${escapeHtml(getReactionAriaLabel(e, uid))}" class="inline-flex items-center justify-center gap-1 min-w-[52px] px-2.5 py-1 rounded-full bg-[#f6f0e4] border border-[#e5dec9] transition">${renderReactionBtnInner(e, uid)}</button>`;
+      : `<button type="button" data-react-btn="${e.id}" data-tray-align="left" data-active-reaction="${myReaction || ''}" aria-label="${escapeHtml(reactionTray.getAriaLabel(e, uid))}" class="inline-flex items-center justify-center gap-1 min-w-[52px] px-2.5 py-1 rounded-full bg-[#f6f0e4] border border-[#e5dec9] transition">${reactionTray.renderBtnInner(e, uid)}</button>`;
 
     box.innerHTML = `
       <div class="space-y-3 max-h-[85vh] overflow-y-auto no-scrollbar">
@@ -2599,13 +1489,13 @@ function renderModal() {
   // 4. 點選植物詳情卡（隨寫隨筆的日子自然長大，無能量升級）
   if (ui.activeModal === 'plant_detail') {
     const { gardenId, regionId, regionStatus, plant } = ui.modalData;
-    const sp = store.speciesMap[plant.speciesId];
+    const sp = store.getSpecies(plant.speciesId);
     const st = plant.evalState;
     const isMine = plant.plantedBy === uid;
     const planterName = store.getMemberDisplayName(plant.plantedBy);
     const canMakeUp = store.canMakeUpYesterday().available;
     const canRescueDead = store.canRescuePlantByMakeUp(gardenId, plant);
-    const plantRegion = store.state.gardens[gardenId]?.regions[regionId] || { id: regionId, status: regionStatus };
+    const plantRegion = store.getRegion(gardenId, regionId) || { id: regionId, status: regionStatus };
     const canStore = canStorePlant(plant, st, plantRegion, uid);
 
     const stageLabel = {
@@ -2700,10 +1590,10 @@ function renderModal() {
   // 5. 點選裝飾詳情卡
   if (ui.activeModal === 'decor_detail') {
     const { gardenId, regionId, regionStatus, decor, confirmRemove } = ui.modalData;
-    const item = store.decorMap[decor.itemId];
+    const item = store.getDecorItem(decor.itemId);
     const isMine = decor.placedBy === uid;
     const spec = getDecorSpriteSpec(decor.itemId);
-    const decorGarden = store.state.gardens[gardenId];
+    const decorGarden = store.getGarden(gardenId);
     const decorRegion = decorGarden?.regions[regionId] || { id: regionId, status: regionStatus };
     const currentMonth = store.currentDayKey(decorGarden).slice(0, 7);
     const canStore = canStoreDecor(decor, decorRegion, currentMonth, uid);
@@ -2794,7 +1684,7 @@ function renderModal() {
   // 6. 點選空格快速選單
   if (ui.activeModal === 'cell_picker') {
     const { gardenId, regionId, regionStatus, x, y } = ui.modalData;
-    const pickerGarden = store.state.gardens[gardenId];
+    const pickerGarden = store.getGarden(gardenId);
     const pickerRegion = pickerGarden?.regions[regionId];
     const isSoloGroup = store.isGroupSoloRestricted(pickerGarden);
     const activeSeeds = store.getActiveSeedBag(pickerGarden, user);
@@ -2804,7 +1694,7 @@ function renderModal() {
     const ownedDecorEntries = Object.entries(user.backpack?.decor || {})
       .filter(([, c]) => c > 0)
       .map(([id, cnt]) => {
-        const item = store.decorMap[id];
+        const item = store.getDecorItem(id);
         return item ? { item, cnt, avail: getDecorAvailability(item, pickerRegion, catalog.themes) } : null;
       })
       .filter(Boolean);
@@ -2840,13 +1730,13 @@ function renderModal() {
             ${seedEntries.length === 0 && limEntries.length === 0 ? `<div class="text-[#786b5e] py-1">目前沒有可用種子，寫一篇隨筆來獲得種子吧！</div>` : ''}
             <div class="grid grid-cols-2 gap-1.5">
               ${limEntries.map(([sid, cnt]) => {
-                const sp = store.speciesMap[sid];
+                const sp = store.getSpecies(sid);
                 return `<button data-plant-lim="${sid}" class="p-2.5 rounded-xl border border-amber-300 bg-amber-50 text-left flex justify-between items-center font-semibold">
                   <span>${sp.name}</span><span class="font-bold">x${cnt}</span>
                 </button>`;
               }).join('')}
               ${seedEntries.map(([sid, cnt]) => {
-                const sp = store.speciesMap[sid];
+                const sp = store.getSpecies(sid);
                 return `<button data-plant-seed="${sid}" class="p-2.5 rounded-xl border border-[#e5dec9] bg-white hover:border-[#2b5e4e] text-left flex justify-between items-center">
                   <span class="font-medium">${sp.name} (${sp.requiredDays}天)</span><span class="font-bold text-[#2b5e4e]">x${cnt}</span>
                 </button>`;
@@ -2946,7 +1836,7 @@ function renderModal() {
   // 6b. 非當月（已封存）島嶼擺放裝飾品再次確認
   if (ui.activeModal === 'confirm_archived_decor') {
     const { gardenId, regionId, regionStatus, itemId, x, y, source, fromPicker } = ui.modalData;
-    const item = store.decorMap[itemId];
+    const item = store.getDecorItem(itemId);
     const spec = getDecorSpriteSpec(itemId);
     const costLabel = source === 'backpack' ? '來自背包（免費擺放）' : `購買並擺放（消耗 ${item.cost} 能量）`;
     box.innerHTML = `
@@ -2998,7 +1888,7 @@ function renderModal() {
   // 7. 背包（最上方：種子（依個人/團體分離，各上限 30）／中間：植物（無上限）／最下方：裝飾品（無上限））
   if (ui.activeModal === 'bag') {
     const activeReg = garden.regions[garden.activeRegionId];
-    const viewGarden = store.state.gardens[ui.viewingGardenId] || garden;
+    const viewGarden = store.getGarden(ui.viewingGardenId) || garden;
     const viewRegion = viewGarden.regions[ui.viewingRegionId] || activeReg;
     const isGroupGarden = garden.type === 'group';
     const isSoloActive = store.isGroupSoloRestricted(garden);
@@ -3015,7 +1905,7 @@ function renderModal() {
     const storedDecorEntries = Object.entries(user.backpack?.decor || {})
       .filter(([, c]) => c > 0)
       .map(([itemId, cnt]) => {
-        const item = store.decorMap[itemId];
+        const item = store.getDecorItem(itemId);
         return item ? { item, cnt } : null;
       })
       .filter(Boolean);
@@ -3041,7 +1931,7 @@ function renderModal() {
             <div class="space-y-1">
               <div class="text-[11px] font-bold text-[#c87119]">里程碑限定植物（不占上限、直接長成）</div>
               ${limEntries.map(([sid, cnt]) => {
-                const sp = store.speciesMap[sid];
+                const sp = store.getSpecies(sid);
                 return `<div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between">
                   <div class="font-bold">${sp.name} x${cnt}</div>
                   ${isSoloActive
@@ -3054,7 +1944,7 @@ function renderModal() {
           <div class="space-y-1.5">
             ${seedEntries.length === 0 ? `<div class="text-center py-3 rounded-2xl bg-[#f6f0e4]/70 text-[#786b5e]">目前沒有${isGroupGarden ? '本團' : '一般'}種子</div>` : ''}
             ${seedEntries.map(([sid, cnt]) => {
-              const sp = store.speciesMap[sid];
+              const sp = store.getSpecies(sid);
               const decomp = config.decomposeEnergy[sp.rarity] || 2;
               const rarityZh = RARITY_ZH[sp.rarity] || sp.rarity.toUpperCase();
               return `
@@ -3164,7 +2054,7 @@ function renderModal() {
     ].forEach(([sel, key, type, prefix]) => {
       box.querySelectorAll(sel).forEach(b => {
         b.onclick = () => {
-          const sp = store.speciesMap[b.dataset[key]];
+          const sp = store.getSpecies(b.dataset[key]);
           startPlacingMode(
             { type, id: sp.id, label: `${prefix}「${sp.name}」：請點選花園上的空位光圈` },
             { resetView: true }
@@ -3176,7 +2066,7 @@ function renderModal() {
       b.onclick = () => {
         const stored = user.backpack?.plants?.[b.dataset.bagPlacePlant];
         if (!stored) return;
-        const sp = store.speciesMap[stored.speciesId];
+        const sp = store.getSpecies(stored.speciesId);
         startPlacingMode({
           type: 'stored_plant',
           id: stored.id,
@@ -3186,7 +2076,7 @@ function renderModal() {
     });
     box.querySelectorAll('[data-bag-place-decor]').forEach(b => {
       b.onclick = () => {
-        const item = store.decorMap[b.dataset.bagPlaceDecor];
+        const item = store.getDecorItem(b.dataset.bagPlaceDecor);
         if (!item) return;
         const suffix = viewRegion?.status === 'active' ? '' : '（擺上非當月島嶼後不可收回）';
         startPlacingMode({
@@ -3211,7 +2101,7 @@ function renderModal() {
   // 8. 商店（裝飾購買 + 擴充地塊 + 天候動態背景）
   if (ui.activeModal === 'shop') {
     const activeReg = garden.regions[garden.activeRegionId];
-    const viewGarden = store.state.gardens[ui.viewingGardenId] || garden;
+    const viewGarden = store.getGarden(ui.viewingGardenId) || garden;
     const decorReg = viewGarden.regions[ui.viewingRegionId] || activeReg;
     const isSoloActive = store.isGroupSoloRestricted(garden);
     const isSoloDecor = store.isGroupSoloRestricted(viewGarden);
@@ -3342,7 +2232,7 @@ function renderModal() {
       runLockedAction(btn, '擴地中...', async () => {
         const r = await store.expandActiveRegion();
         ui.modalData = null;
-        showToast(formatExpandSuccessToast(r.size, store.lastExpansionRecall));
+        showToast(formatExpandSuccessToast(r.size, r.recallSummary));
         renderApp();
       });
     };
@@ -3374,7 +2264,7 @@ function renderModal() {
     }
     box.querySelectorAll('[data-shop-decor]').forEach(b => {
       b.onclick = () => {
-        const item = store.decorMap[b.dataset.shopDecor];
+        const item = store.getDecorItem(b.dataset.shopDecor);
         if (user.energy < item.cost) {
           showToast(`能量不足（需要 ${item.cost} 能量，目前僅有 ${user.energy} 能量）`);
           return;
@@ -3456,7 +2346,7 @@ function renderModal() {
         <div class="space-y-2">
           ${allRegions.map(item => {
             const isSnap = item.region.status === 'snapshot';
-            const isGrp = store.state.gardens[item.gardenId]?.type === 'group';
+            const isGrp = store.getGarden(item.gardenId)?.type === 'group';
             const scopeLabel = isSnap
               ? (item.region.name || item.gardenName || '團體快照')
               : (isGrp ? `團體・${item.gardenName}` : '個人');
@@ -3499,7 +2389,8 @@ function renderModal() {
   // 11. 小圈子多人經營
   if (ui.activeModal === 'group') {
     const todayKey = store.currentDayKey(garden);
-    const gDay = garden.days[todayKey] || { seedsGiven: 0, writers: {} };
+    const { seedsGiven: groupSeedsGiven, dailyCap } = store.getTodaySeedQuota(garden);
+    const todayWriters = store.getTodayWriters(garden);
 
     if (garden.type === 'personal') {
       const canCreateToday = canCreateGroupToday(user, todayKey);
@@ -3559,13 +2450,9 @@ function renderModal() {
     } else {
       const mult = store.getGroupGrowthMultiplier(garden.memberUids.length);
       const peakMembers = store.getPeakMemberCount(garden);
-      const dailyCap = getDailySeedCap(garden, config);
+      const caps = store.getCapabilities();
       const isSoloGroup = store.isGroupSoloRestricted(garden);
-      const yesterdayKey = addDays(todayKey, -1);
-      const yDay = garden.days?.[yesterdayKey];
-      const rescuedNames = (yDay?.madeUp && yDay?.writers)
-        ? Object.keys(yDay.writers).map(mUid => escapeHtml(store.getMemberDisplayName(mUid)))
-        : [];
+      const rescuedNames = store.getYesterdayRescueNames(garden).map(escapeHtml);
       const groupSeedCount = Object.values(user.groupSeeds || {}).reduce((a, b) => a + b, 0);
       const groupBackpackPlantsCount = listGroupBackpackPlants(
         user.backpack,
@@ -3596,8 +2483,8 @@ function renderModal() {
 
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-[#382e26]">成員今日狀態（今日種子：${gDay.seedsGiven || 0}/${dailyCap}）</span>
-              ${!store.isCloud ? `<button id="btn-sim-teammate" class="px-2.5 py-1 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">模擬圈友寫一篇</button>` : ''}
+              <span class="font-bold text-[#382e26]">成員今日狀態（今日種子：${groupSeedsGiven}/${dailyCap}）</span>
+              ${caps.supportsLocalDebug ? `<button id="btn-sim-teammate" class="px-2.5 py-1 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">模擬圈友寫一篇</button>` : ''}
             </div>
             ${rescuedNames.length > 0 ? `
               <div class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1d4237] text-[11px] font-semibold">
@@ -3606,7 +2493,7 @@ function renderModal() {
             ` : ''}
             ${garden.memberUids.map(mUid => {
               const m = garden.members[mUid] || { displayName: mUid, streakCount: 0 };
-              const wroteToday = Boolean(gDay.writers && gDay.writers[mUid]);
+              const wroteToday = Boolean(todayWriters[mUid]);
               return `
                 <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between">
                   <div>
@@ -3632,7 +2519,7 @@ function renderModal() {
                   </button>`;
                 }).join('')}
               </div>
-            ` : `<div class="text-amber-800">${store.isCloud ? '目前非每月最後 3 天（將於每月最後 3 天開放投票）' : '目前非每月最後 3 天（可在「設定 → 時間測試」跳至月底體驗投票）'}</div>`}
+            ` : `<div class="text-amber-800">${caps.supportsMonthJump ? '目前非每月最後 3 天（可在「設定 → 時間測試」跳至月底體驗投票）' : '目前非每月最後 3 天（將於每月最後 3 天開放投票）'}</div>`}
           </div>
 
           <div class="pt-2 border-t border-[#e5dec9] space-y-2">
@@ -3741,13 +2628,14 @@ function renderModal() {
     return;
   }
 
-  // 13. 設定面板（雲端模式自動隱藏本機時間推進／+200能量／重置示範資料，提供登出帳號；支援雙軌一鍵切換）
+  // 13. 設定面板（依 Store 能力宣告自動呈現本機測試工具或雲端帳號資訊，支援雙軌一鍵切換）
   if (ui.activeModal === 'settings') {
     const todayKey = store.currentDayKey(garden);
+    const caps = store.getCapabilities();
     box.innerHTML = `
       <div class="space-y-3 text-xs max-h-[80vh] overflow-y-auto">
         <div class="flex items-center justify-between">
-          <span class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('settings', 'w-4 h-4')}<span>${store.isCloud ? '個人與花園設定' : '設定 ＆ 管理者測試面板'}</span></span>
+          <span class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('settings', 'w-4 h-4')}<span>${caps.hasAccountAuth ? '個人與花園設定' : '設定 ＆ 管理者測試面板'}</span></span>
           <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
         </div>
 
@@ -3760,7 +2648,7 @@ function renderModal() {
           <div class="text-[#786b5e]">換日分界：凌晨 04:00 ・ 目前花園遊戲日：<strong class="whitespace-nowrap">${todayKey}</strong></div>
         </div>
 
-        ${!store.isCloud ? `
+        ${caps.supportsLocalDebug ? `
           <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
             <div class="flex items-center justify-between">
               <div class="font-bold text-amber-900">管理者測試面板（時間推進與能量模擬）</div>
@@ -3806,14 +2694,14 @@ function renderModal() {
     const switchModeBtn = document.getElementById('btn-switch-mode');
     if (switchModeBtn) {
       switchModeBtn.onclick = () => {
-        const targetMode = store.isCloud ? 'local' : 'cloud';
+        const targetMode = caps.isCloud ? 'local' : 'cloud';
         const u = new URL(window.location.href);
         u.searchParams.set('mode', targetMode);
         window.location.href = u.toString();
       };
     }
 
-    if (!store.isCloud) {
+    if (caps.supportsLocalDebug) {
       document.getElementById('btn-sim-nextday').onclick = () => {
         const nextKey = store.advanceSimulationDays(1);
         showToast(`已進入下一天（${nextKey}）`);
@@ -3871,29 +2759,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const MIN_ZOOM = 0.65;
-const MAX_ZOOM = 3.0;
-
-function resolveRunMode(cloudConfig) {
-  const params = new URLSearchParams(window.location.search || '');
-  const urlMode = (params.get('mode') || '').trim().toLowerCase();
-  if (urlMode === 'local') return 'local';
-  if (urlMode === 'cloud') return 'cloud';
-
-  // 若未帶 ?mode= 且尚無雲端快取或登入憑證，但本機 GardenStore 狀態鍵已預置（test_verification.py L423），維持本機模式
-  const hasCloudMarker = Boolean(
-    localStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(CLOUD_STATE_STORAGE_KEY)
-  );
-  if (!hasCloudMarker && localStorage.getItem('essay_garden_state_v4')) {
-    return 'local';
-  }
-
-  if (cloudConfig && cloudConfig.mode === 'cloud' && cloudConfig.gasWebAppUrl) {
-    return 'cloud';
-  }
-  return 'local';
-}
-
 // ============================================================================
 // 5. 啟動初始化
 // ============================================================================
@@ -3906,26 +2771,26 @@ async function boot() {
   ]);
   config = await cfgRes.json();
   catalog = await catRes.json();
-  buildSpriteRuleMaps(catalog, config.spriteScale);
+  initCatalogLookups(catalog);
 
-  const runMode = resolveRunMode(cloudCfg);
-  if (runMode === 'cloud' && cloudCfg.gasWebAppUrl) {
-    store = new CloudGardenStore(config, catalog, {
-      gasWebAppUrl: cloudCfg.gasWebAppUrl,
-      onAuthInvalid: () => {
-        ui.activeModal = 'auth';
-        renderApp();
-        showToast('登入憑證已失效，請重新輸入帳號密碼');
-      }
-    });
-    if (!store.isAuthenticated()) {
+  store = createGardenStore(config, catalog, {
+    cloudConfig: cloudCfg,
+    onAuthInvalid: () => {
       ui.activeModal = 'auth';
+      renderApp();
+      showToast('登入憑證已失效，請重新輸入帳號密碼');
     }
-  } else {
-    store = new GardenStore(config, catalog);
+  });
+  if (!store.isAuthenticated()) {
+    ui.activeModal = 'auth';
   }
 
   islandStage = createIslandStage({
+    config,
+    catalog,
+    getSpeciesMeta: (id) => store.getSpecies(id),
+    getDecorMeta: (id) => store.getDecorItem(id),
+    assetVer: ASSET_VER,
     getScreen: () => ui.screen,
     isPlacingMode: () => Boolean(ui.placingMode),
     onCellClick: handleGardenCellClick
@@ -4088,8 +2953,8 @@ async function boot() {
   bindEssayRowDrag(document.getElementById('essays-day-list'), { enableTailPull: false });
 
   const closeDismissibleModal = () => {
-    if (reactionState.tray) {
-      closeReactionTray();
+    if (reactionTray?.isOpen()) {
+      reactionTray.close();
       return;
     }
     if (ui.activeModal && ui.activeModal !== 'theme_picker' && ui.activeModal !== 'auth') {
@@ -4110,7 +2975,39 @@ async function boot() {
     if (e.key === 'Escape') closeDismissibleModal();
   });
 
-  initReactionTrayHandlers();
+  const appContainer = document.getElementById('app-container');
+  reactionTray = createReactionTray({
+    rootEl: appContainer,
+    trayEl: document.getElementById('reaction-tray'),
+    reactions: catalog.reactions,
+    getCurrentUserId: () => store.getCurrentUserId(),
+    resolveEssayById,
+    onSetReaction: (essay, reactionId, uid) =>
+      store.setEssayReaction(essay.id, reactionId, uid, essay.dayKey, essay.authorUid),
+    onError: showToast,
+    renderIcon: icon
+  });
+  reactionTray.bind();
+
+  const openEssayCard = (essayId) => {
+    const essay = resolveEssayById(essayId);
+    if (!essay) return;
+    ui.activeModal = 'read_essay';
+    ui.modalData = essay;
+    renderModal();
+  };
+  appContainer.addEventListener('click', (e) => {
+    if (e.target.closest('[data-react-btn]') || e.target.closest('[data-reaction-opt]')) return;
+    const cardEl = e.target.closest('.essay-card[data-essay-id]');
+    if (cardEl && !ui.carouselDidDrag) openEssayCard(cardEl.dataset.essayId);
+  });
+  appContainer.addEventListener('keydown', (e) => {
+    if (!e.target.matches('.essay-card[data-essay-id]')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openEssayCard(e.target.dataset.essayId);
+    }
+  });
 
   document.getElementById('btn-back-home').onclick = goHome;
   document.getElementById('btn-essays-back-home').onclick = goHome;
@@ -4122,7 +3019,7 @@ async function boot() {
 
   document.querySelectorAll('[data-open-modal]').forEach(btn => {
     btn.onclick = () => {
-      if (store.isCloud && !store.isAuthenticated()) {
+      if (!store.isAuthenticated()) {
         ui.activeModal = 'auth';
         renderModal();
         return;
@@ -4145,15 +3042,16 @@ async function boot() {
   window.__bgManager = bgManager;
   window.__renderApp = renderApp;
 
+  const caps = store.getCapabilities();
   // 首屏立即渲染（若有 localStorage 快取則 < 300ms 秒開首繪，無須等待 GAS 回應）
-  if (!store.isCloud) syncMonthTransition();
+  if (!caps.hasAccountAuth) syncMonthTransition();
   renderApp();
 
-  // 背景同步雲端最新狀態（Stale-While-Revalidate）
-  if (store.isCloud && store.isAuthenticated()) {
+  // 背景同步最新狀態（雲端 Stale-While-Revalidate；本機立即可用）
+  if (store.isAuthenticated()) {
     store.initSession()
-      .then(() => {
-        refreshAfterBackgroundSync();
+      .then((session) => {
+        if (session?.synced) refreshAfterBackgroundSync();
       })
       .catch((err) => {
         if (err?.code === 'AUTH_INVALID') {
@@ -4166,6 +3064,6 @@ async function boot() {
   }
 }
 
-if (typeof document !== 'undefined' && document.getElementById('app-container')) {
+if (document.getElementById('app-container')) {
   boot();
 }

@@ -133,7 +133,8 @@ export function repairStreakOnMakeUp(streak, todayKey) {
 
 // 5. 種下時計算需求天數（含多人倍率無條件進位）
 export function calcRequiredDays(baseDays, memberCount, config) {
-  const mult = config.groupGrowthMultiplier[String(Math.min(5, Math.max(1, memberCount)))] || 1;
+  const maxMembers = Number(config?.maxGroupMembers || 5);
+  const mult = config.groupGrowthMultiplier[String(Math.min(maxMembers, Math.max(1, memberCount)))] || 1;
   return Math.ceil(baseDays * mult);
 }
 
@@ -721,4 +722,130 @@ export function applyForbiddenExpansionRecall({ region, nextSize, usersByUid, co
   }
 
   return { recalledDecor, recalledPlants, relocatedPlants, clearedDeadPlants, touchedUids: Array.from(touchedUids) };
+}
+
+// 24. 單篇隨筆寫作獎勵與連勝／里程碑純函式結算（無副作用，供前端與 GAS 共用）
+export function settleEssayWrite({
+  wordCount,
+  dayKey,
+  theme,
+  isGroup,
+  dailySeedCap,
+  seedsGivenToday,
+  userGroupSeedsUsed,
+  userPity,
+  userEnergy,
+  userStreak,
+  userMilestones,
+  targetBag,
+  isFirstEssayToday,
+  catalogSpecies,
+  config
+}, rng = Math.random) {
+  const result = {
+    wordCount,
+    rewardType: null,
+    seedSpeciesId: null,
+    seedRarity: null,
+    isPity: false,
+    decomposedEnergy: 0,
+    overflowEnergy: 0,
+    dailyBaseEnergy: 0,
+    streakCount: Number(userStreak?.count || 0),
+    streakMultiplier: 1,
+    milestoneUnlocked: null
+  };
+
+  let nextPity = Number(userPity || 0);
+  let nextEnergy = Number(userEnergy || 0);
+  let addedBagSeedId = null;
+  let nextGroupSeedDay = null;
+  let nextGroupSeedsToday = null;
+  const unlockedDexIds = [];
+
+  const canGrantSeed = Number(seedsGivenToday || 0) < dailySeedCap
+    && (!isGroup || Number(userGroupSeedsUsed || 0) < dailySeedCap);
+
+  if (canGrantSeed) {
+    const roll = rollSeed(wordCount, nextPity, theme, catalogSpecies, config, rng);
+    nextPity = roll.nextPity;
+    unlockedDexIds.push(roll.speciesId);
+
+    const bagTotal = Object.values(targetBag || {}).reduce((a, b) => a + Number(b || 0), 0);
+    if (bagTotal < config.seedBagCap) {
+      addedBagSeedId = roll.speciesId;
+      result.rewardType = 'seed';
+    } else {
+      const decomp = config.decomposeEnergy[roll.rarity] || 2;
+      nextEnergy += decomp;
+      result.rewardType = 'seed_decomposed';
+      result.decomposedEnergy = decomp;
+    }
+    if (isGroup) {
+      nextGroupSeedDay = dayKey;
+      nextGroupSeedsToday = Number(userGroupSeedsUsed || 0) + 1;
+    }
+    result.seedSpeciesId = roll.speciesId;
+    result.seedRarity = roll.rarity;
+    result.isPity = roll.isPity;
+  } else {
+    const overflow = calcOverflowEnergy(wordCount, config);
+    nextEnergy += overflow;
+    result.rewardType = 'energy';
+    result.overflowEnergy = overflow;
+  }
+
+  let nextStreak = {
+    count: Number(userStreak?.count || 0),
+    lastDay: userStreak?.lastDay || null,
+    prevCount: Number(userStreak?.prevCount || 0),
+    prevLastDay: userStreak?.prevLastDay || null
+  };
+  const unlockedMilestones = [];
+  const unlockedLimitedSeeds = [];
+
+  if (isFirstEssayToday) {
+    nextStreak = advanceStreakOnWrite(nextStreak, dayKey);
+    const mult = getStreakMultiplier(nextStreak.count, config);
+    const baseE = Math.round(config.dailyBaseEnergy * mult);
+    nextEnergy += baseE;
+    result.dailyBaseEnergy = baseE;
+    result.streakCount = nextStreak.count;
+    result.streakMultiplier = mult;
+
+    const existingMs = new Set(userMilestones || []);
+    for (const ms of config.milestones) {
+      if (nextStreak.count >= ms && !existingMs.has(ms)) {
+        existingMs.add(ms);
+        unlockedMilestones.push(ms);
+        const limSp = catalogSpecies.find(s => s.theme === 'limited' && s.milestone === ms);
+        if (limSp) {
+          unlockedLimitedSeeds.push(limSp.id);
+          if (!unlockedDexIds.includes(limSp.id)) unlockedDexIds.push(limSp.id);
+          result.milestoneUnlocked = limSp;
+        }
+      }
+    }
+  } else {
+    result.streakMultiplier = getStreakMultiplier(nextStreak.count, config);
+  }
+
+  const reward = result.rewardType === 'energy'
+    ? { type: 'energy', energy: result.overflowEnergy }
+    : { type: 'seed', speciesId: result.seedSpeciesId };
+
+  return {
+    result,
+    reward,
+    canGrantSeed,
+    nextPity,
+    nextEnergy,
+    nextStreak,
+    addedBagSeedId,
+    nextGroupSeedDay,
+    nextGroupSeedsToday,
+    unlockedMilestones,
+    unlockedLimitedSeeds,
+    unlockedDexIds
+  };
 }

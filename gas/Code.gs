@@ -130,6 +130,22 @@ const CATALOG = {
     { id: 'rain', name: '雨後彩虹', cost: 80 },
     { id: 'bubbles', name: '夢幻泡泡', cost: 80 },
     { id: 'snow', name: '北地雪景', cost: 80 }
+  ],
+  cardStyles: [
+    { id: 'card1', name: '雛菊霧藍' },
+    { id: 'card2', name: '晴空雲朵' },
+    { id: 'card3', name: '暖棕咖啡' },
+    { id: 'card4', name: '抹茶格紋' },
+    { id: 'card5', name: '蜂蜜暖黃' },
+    { id: 'card6', name: '櫻花愛心' },
+    { id: 'card7', name: '星空彎月' }
+  ],
+  reactions: [
+    { id: 'sparkle', label: '感動' },
+    { id: 'sprout', label: '萌芽' },
+    { id: 'hug', label: '抱抱' },
+    { id: 'cheer', label: '加油' },
+    { id: 'love', label: '喜歡' }
   ]
 };
 // <SYNC:CATALOG:END>
@@ -139,10 +155,8 @@ const DECOR_MAP = Object.fromEntries(CATALOG.decor.map(function (d) { return [d.
 const BG_THEME_MAP = Object.fromEntries(CATALOG.bgThemes.map(function (b) { return [b.id, b]; }));
 
 const VALID_THEMES = Object.fromEntries(Object.keys(CATALOG.themes).map(function (k) { return [k, true]; }));
-const VALID_CARD_STYLES = {
-  card1: true, card2: true, card3: true, card4: true, card5: true, card6: true, card7: true
-};
-const VALID_REACTIONS = { sparkle: true, sprout: true, hug: true, cheer: true, love: true };
+const VALID_CARD_STYLES = Object.fromEntries(CATALOG.cardStyles.map(function (c) { return [c.id, true]; }));
+const VALID_REACTIONS = Object.fromEntries(CATALOG.reactions.map(function (r) { return [r.id, true]; }));
 
 const HEADERS = {
   users: [
@@ -330,7 +344,8 @@ function repairStreakOnMakeUp(streak, todayKey) {
 }
 
 function calcRequiredDays(baseDays, memberCount, config) {
-  var key = String(Math.min(5, Math.max(1, memberCount)));
+  var maxMembers = Number((config && config.maxGroupMembers) || 5);
+  var key = String(Math.min(maxMembers, Math.max(1, memberCount)));
   var mult = config.groupGrowthMultiplier[key] || 1;
   return Math.ceil(baseDays * mult);
 }
@@ -483,6 +498,15 @@ function resolveGroupThemeVote(gardenId, monthKey, votesMap, allThemes) {
   return candidates[(h >>> 0) % candidates.length];
 }
 
+function hasStreakBrokenYesterday(streak, todayKey) {
+  if (!streak) return false;
+  var dayBefore = addDays(todayKey, -2);
+  if (streak.lastDay === todayKey) {
+    return streak.prevLastDay === dayBefore && Number(streak.prevCount || 0) > 0;
+  }
+  return streak.lastDay === dayBefore && Number(streak.count || 0) > 0;
+}
+
 function canRescuePlantByMakeUp(plant, baseDays, todayKey, gardenType) {
   if (!plant) return false;
   var safeDays = baseDays || {};
@@ -590,7 +614,7 @@ function getDailySeedCap(groupOrGarden, config) {
   var isGroup = groupOrGarden === 'group'
     || groupOrGarden.type === 'group'
     || groupOrGarden.ownerType === 'group'
-    || Array.isArray(groupOrGarden.memberUids);
+    || (Array.isArray(groupOrGarden.memberUids) && !groupOrGarden.personalGardenId && groupOrGarden.type !== 'personal');
   if (!isGroup) return baseCap;
   var members = Array.isArray(groupOrGarden.memberUids)
     ? groupOrGarden.memberUids.length
@@ -606,15 +630,18 @@ function appendSessionHashLru(user, sessionHash, limit) {
   user.sessionHashes = next;
 }
 
-function purgeGroupBackpackPlants(user, groupGardenIdSet) {
-  if (!user || !user.backpack || !user.backpack.plants) return 0;
-  var keys = Object.keys(user.backpack.plants);
+function purgeGroupBackpackPlants(backpack, groupRegionIds) {
+  if (!backpack || !backpack.plants || !groupRegionIds) return 0;
+  var hasId = (groupRegionIds instanceof Set)
+    ? function (id) { return groupRegionIds.has(id); }
+    : function (id) { return Boolean(groupRegionIds[id]); };
+  var keys = Object.keys(backpack.plants);
   var removed = 0;
   for (var i = 0; i < keys.length; i++) {
     var k = keys[i];
-    var p = user.backpack.plants[k];
-    if (p && groupGardenIdSet[p.originGardenId]) {
-      delete user.backpack.plants[k];
+    var p = backpack.plants[k];
+    if (p && hasId(p.originGardenId)) {
+      delete backpack.plants[k];
       removed += 1;
     }
   }
@@ -733,6 +760,129 @@ function applyForbiddenExpansionRecall(opts) {
     relocatedPlants: relocatedPlants,
     clearedDeadPlants: clearedDeadPlants,
     touchedUids: Object.keys(touchedSet)
+  };
+}
+
+function settleEssayWrite(input, rng) {
+  var rngFn = rng || ENV.rng;
+  var wordCount = input.wordCount;
+  var dayKey = input.dayKey;
+  var theme = input.theme;
+  var isGroup = Boolean(input.isGroup);
+  var dailySeedCap = input.dailySeedCap;
+  var seedsGivenToday = Number(input.seedsGivenToday || 0);
+  var userGroupSeedsUsed = Number(input.userGroupSeedsUsed || 0);
+  var userStreak = input.userStreak || {};
+  var targetBag = input.targetBag || {};
+  var catalogSpecies = input.catalogSpecies || [];
+  var config = input.config;
+
+  var result = {
+    wordCount: wordCount,
+    rewardType: null,
+    seedSpeciesId: null,
+    seedRarity: null,
+    isPity: false,
+    decomposedEnergy: 0,
+    overflowEnergy: 0,
+    dailyBaseEnergy: 0,
+    streakCount: Number(userStreak.count || 0),
+    streakMultiplier: 1,
+    milestoneUnlocked: null
+  };
+
+  var nextPity = Number(input.userPity || 0);
+  var nextEnergy = Number(input.userEnergy || 0);
+  var addedBagSeedId = null;
+  var nextGroupSeedDay = null;
+  var nextGroupSeedsToday = null;
+  var unlockedDexIds = [];
+
+  var canGrantSeed = seedsGivenToday < dailySeedCap
+    && (!isGroup || userGroupSeedsUsed < dailySeedCap);
+
+  if (canGrantSeed) {
+    var roll = rollSeed(wordCount, nextPity, theme, catalogSpecies, config, rngFn);
+    nextPity = roll.nextPity;
+    unlockedDexIds.push(roll.speciesId);
+
+    var bagTotal = Object.values(targetBag).reduce(function (a, b) { return a + Number(b || 0); }, 0);
+    if (bagTotal < config.seedBagCap) {
+      addedBagSeedId = roll.speciesId;
+      result.rewardType = 'seed';
+    } else {
+      var decomp = config.decomposeEnergy[roll.rarity] || 2;
+      nextEnergy += decomp;
+      result.rewardType = 'seed_decomposed';
+      result.decomposedEnergy = decomp;
+    }
+    if (isGroup) {
+      nextGroupSeedDay = dayKey;
+      nextGroupSeedsToday = userGroupSeedsUsed + 1;
+    }
+    result.seedSpeciesId = roll.speciesId;
+    result.seedRarity = roll.rarity;
+    result.isPity = roll.isPity;
+  } else {
+    var overflow = calcOverflowEnergy(wordCount, config);
+    nextEnergy += overflow;
+    result.rewardType = 'energy';
+    result.overflowEnergy = overflow;
+  }
+
+  var nextStreak = {
+    count: Number(userStreak.count || 0),
+    lastDay: userStreak.lastDay || null,
+    prevCount: Number(userStreak.prevCount || 0),
+    prevLastDay: userStreak.prevLastDay || null
+  };
+  var unlockedMilestones = [];
+  var unlockedLimitedSeeds = [];
+
+  if (input.isFirstEssayToday) {
+    nextStreak = advanceStreakOnWrite(nextStreak, dayKey);
+    var mult = getStreakMultiplier(nextStreak.count, config);
+    var baseE = Math.round(config.dailyBaseEnergy * mult);
+    nextEnergy += baseE;
+    result.dailyBaseEnergy = baseE;
+    result.streakCount = nextStreak.count;
+    result.streakMultiplier = mult;
+
+    var existingMs = new Set(input.userMilestones || []);
+    for (var m = 0; m < config.milestones.length; m++) {
+      var ms = config.milestones[m];
+      if (nextStreak.count >= ms && !existingMs.has(ms)) {
+        existingMs.add(ms);
+        unlockedMilestones.push(ms);
+        var limSp = catalogSpecies.find(function (s) { return s.theme === 'limited' && s.milestone === ms; });
+        if (limSp) {
+          unlockedLimitedSeeds.push(limSp.id);
+          if (!unlockedDexIds.includes(limSp.id)) unlockedDexIds.push(limSp.id);
+          result.milestoneUnlocked = limSp;
+        }
+      }
+    }
+  } else {
+    result.streakMultiplier = getStreakMultiplier(nextStreak.count, config);
+  }
+
+  var reward = result.rewardType === 'energy'
+    ? { type: 'energy', energy: result.overflowEnergy }
+    : { type: 'seed', speciesId: result.seedSpeciesId };
+
+  return {
+    result: result,
+    reward: reward,
+    canGrantSeed: canGrantSeed,
+    nextPity: nextPity,
+    nextEnergy: nextEnergy,
+    nextStreak: nextStreak,
+    addedBagSeedId: addedBagSeedId,
+    nextGroupSeedDay: nextGroupSeedDay,
+    nextGroupSeedsToday: nextGroupSeedsToday,
+    unlockedMilestones: unlockedMilestones,
+    unlockedLimitedSeeds: unlockedLimitedSeeds,
+    unlockedDexIds: unlockedDexIds
   };
 }
 
@@ -987,32 +1137,47 @@ function formatEssaysColumnText(col1) {
   }
 }
 
-function rowArrayToUser(row, rowIdx) {
-  var unlockedBg = normalizeUnlockedBgThemes(row[20]);
-  var backpack = normalizeBackpackState(row[21]);
-  var grpState = normalizeGroupState(row[22]);
+function buildHeaderIndex(headerRow, fallbackHeaders) {
+  var map = {};
+  for (var i = 0; i < fallbackHeaders.length; i++) {
+    map[fallbackHeaders[i]] = i;
+  }
+  if (Array.isArray(headerRow) && headerRow.length > 0) {
+    for (var c = 0; c < headerRow.length; c++) {
+      var name = String(headerRow[c] || '').trim();
+      if (name) map[name] = c;
+    }
+  }
+  return map;
+}
+
+function rowArrayToUser(row, rowIdx, colIdx) {
+  var c = colIdx || TABLE_SPECS.users.defaultColIdx;
+  var unlockedBg = normalizeUnlockedBgThemes(row[c.unlocked_bg_themes_json]);
+  var backpack = normalizeBackpackState(row[c.backpack_json]);
+  var grpState = normalizeGroupState(row[c.group_state_json]);
   return {
     rowIdx: rowIdx,
-    uid: String(row[0] || ''),
-    username: String(row[1] || ''),
-    passwordHash: String(row[2] || ''),
-    sessionHashes: parseJsonCell(row[3], []),
-    displayName: String(row[4] || ''),
-    timezone: String(row[5] || 'Asia/Taipei'),
-    activeGroupId: String(row[6] || ''),
-    energy: Number(row[7] || 0),
-    pity: Number(row[8] || 0),
-    streakCount: Number(row[9] || 0),
-    streakLastDay: String(row[10] || ''),
-    streakPrevCount: Number(row[11] || 0),
-    streakPrevLastDay: String(row[12] || ''),
-    seeds: parseJsonCell(row[13], {}),
-    limitedSeeds: parseJsonCell(row[14], {}),
-    milestones: parseJsonCell(row[15], []),
-    dex: parseJsonCell(row[16], []),
-    makeupDays: parseJsonCell(row[17], []),
-    createdAt: Number(row[18] || 0),
-    updatedAt: Number(row[19] || 0),
+    uid: String(row[c.uid] || ''),
+    username: String(row[c.username] || ''),
+    passwordHash: String(row[c.password_hash] || ''),
+    sessionHashes: parseJsonCell(row[c.session_hashes_json], []),
+    displayName: String(row[c.display_name] || ''),
+    timezone: String(row[c.timezone] || 'Asia/Taipei'),
+    activeGroupId: String(row[c.active_group_id] || ''),
+    energy: Number(row[c.energy] || 0),
+    pity: Number(row[c.pity] || 0),
+    streakCount: Number(row[c.streak_count] || 0),
+    streakLastDay: String(row[c.streak_last_day] || ''),
+    streakPrevCount: Number(row[c.streak_prev_count] || 0),
+    streakPrevLastDay: String(row[c.streak_prev_last_day] || ''),
+    seeds: parseJsonCell(row[c.seeds_json], {}),
+    limitedSeeds: parseJsonCell(row[c.limited_seeds_json], {}),
+    milestones: parseJsonCell(row[c.milestones_json], []),
+    dex: parseJsonCell(row[c.dex_json], []),
+    makeupDays: parseJsonCell(row[c.makeup_days_json], []),
+    createdAt: Number(row[c.created_at] || 0),
+    updatedAt: Number(row[c.updated_at] || 0),
     unlockedBgThemes: unlockedBg,
     backpack: backpack,
     groupSeeds: grpState.seeds,
@@ -1055,24 +1220,25 @@ function userToRowArray(u) {
   ];
 }
 
-function rowArrayToGroup(row, rowIdx) {
-  var memberUids = parseJsonCell(row[5], []);
+function rowArrayToGroup(row, rowIdx, colIdx) {
+  var c = colIdx || TABLE_SPECS.groups.defaultColIdx;
+  var memberUids = parseJsonCell(row[c.member_uids_json], []);
   return {
     rowIdx: rowIdx,
-    groupId: String(row[0] || ''),
-    name: String(row[1] || ''),
-    ownerUid: String(row[2] || ''),
-    status: String(row[3] || 'active'),
-    inviteCode: String(row[4] || ''),
+    groupId: String(row[c.group_id] || ''),
+    name: String(row[c.name] || ''),
+    ownerUid: String(row[c.owner_uid] || ''),
+    status: String(row[c.status] || 'active'),
+    inviteCode: String(row[c.invite_code] || ''),
     memberUids: memberUids,
-    formerMemberUids: parseJsonCell(row[6], []),
-    timezone: String(row[7] || 'Asia/Taipei'),
-    themeVoteMonth: String(row[8] || ''),
-    themeVotes: parseJsonCell(row[9], {}),
-    makeupDays: parseJsonCell(row[10], []),
-    createdAt: Number(row[11] || 0),
-    updatedAt: Number(row[12] || 0),
-    peakMemberCount: Math.max(Number(row[13] || 0), memberUids.length || 1)
+    formerMemberUids: parseJsonCell(row[c.former_member_uids_json], []),
+    timezone: String(row[c.timezone] || 'Asia/Taipei'),
+    themeVoteMonth: String(row[c.theme_vote_month] || ''),
+    themeVotes: parseJsonCell(row[c.theme_votes_json], {}),
+    makeupDays: parseJsonCell(row[c.makeup_days_json], []),
+    createdAt: Number(row[c.created_at] || 0),
+    updatedAt: Number(row[c.updated_at] || 0),
+    peakMemberCount: Math.max(Number(row[c.peak_member_count] || 0), memberUids.length || 1)
   };
 }
 
@@ -1096,24 +1262,25 @@ function groupToRowArray(g) {
   ];
 }
 
-function rowArrayToGarden(row, rowIdx) {
-  var items = parseJsonCell(row[9], { plants: {}, decor: {} });
+function rowArrayToGarden(row, rowIdx, colIdx) {
+  var c = colIdx || TABLE_SPECS.gardens.defaultColIdx;
+  var items = parseJsonCell(row[c.items_json], { plants: {}, decor: {} });
   if (!items.plants) items.plants = {};
   if (!items.decor) items.decor = {};
   return {
     rowIdx: rowIdx,
-    gardenId: String(row[0] || ''),
-    ownerType: String(row[1] || 'personal'),
-    ownerId: String(row[2] || ''),
-    month: String(row[3] || ''),
-    theme: String(row[4] || 'flowerbed'),
-    status: String(row[5] || 'active'),
-    snapshotName: String(row[6] || ''),
-    size: Number(row[7] || 5),
-    expansions: Number(row[8] || 0),
+    gardenId: String(row[c.garden_id] || ''),
+    ownerType: String(row[c.owner_type] || 'personal'),
+    ownerId: String(row[c.owner_id] || ''),
+    month: String(row[c.month] || ''),
+    theme: String(row[c.theme] || 'flowerbed'),
+    status: String(row[c.status] || 'active'),
+    snapshotName: String(row[c.snapshot_name] || ''),
+    size: Number(row[c.size] || 5),
+    expansions: Number(row[c.expansions] || 0),
     items: items,
-    createdAt: Number(row[10] || 0),
-    updatedAt: Number(row[11] || 0)
+    createdAt: Number(row[c.created_at] || 0),
+    updatedAt: Number(row[c.updated_at] || 0)
   };
 }
 
@@ -1142,6 +1309,7 @@ function buildTableSpec(name, toRowArray) {
     colCount: colCount,
     endCol: endCol,
     headers: HEADERS[name],
+    defaultColIdx: buildHeaderIndex(null, HEADERS[name]),
     loadRange: name + '!A1:' + endCol,
     toRowArray: toRowArray
   };
@@ -1163,12 +1331,16 @@ function loadCoreTables() {
   var groupVals = (vRanges[1] && vRanges[1].values) || [];
   var gardenVals = (vRanges[2] && vRanges[2].values) || [];
 
+  var userColIdx = buildHeaderIndex(userVals[0], TABLE_SPECS.users.headers);
+  var groupColIdx = buildHeaderIndex(groupVals[0], TABLE_SPECS.groups.headers);
+  var gardenColIdx = buildHeaderIndex(gardenVals[0], TABLE_SPECS.gardens.headers);
+
   var users = [];
   var userByUid = {};
   var userByName = {};
   for (var i = 1; i < userVals.length; i++) {
-    if (!userVals[i][0]) continue;
-    var u = rowArrayToUser(userVals[i], i + 1);
+    if (!userVals[i][userColIdx.uid]) continue;
+    var u = rowArrayToUser(userVals[i], i + 1, userColIdx);
     users.push(u);
     userByUid[u.uid] = u;
     userByName[u.username.trim().toLowerCase()] = u;
@@ -1177,8 +1349,8 @@ function loadCoreTables() {
   var groups = [];
   var groupById = {};
   for (var j = 1; j < groupVals.length; j++) {
-    if (!groupVals[j][0]) continue;
-    var grp = rowArrayToGroup(groupVals[j], j + 1);
+    if (!groupVals[j][groupColIdx.group_id]) continue;
+    var grp = rowArrayToGroup(groupVals[j], j + 1, groupColIdx);
     groups.push(grp);
     groupById[grp.groupId] = grp;
   }
@@ -1186,8 +1358,8 @@ function loadCoreTables() {
   var gardens = [];
   var gardenById = {};
   for (var k = 1; k < gardenVals.length; k++) {
-    if (!gardenVals[k][0]) continue;
-    var gd = rowArrayToGarden(gardenVals[k], k + 1);
+    if (!gardenVals[k][gardenColIdx.garden_id]) continue;
+    var gd = rowArrayToGarden(gardenVals[k], k + 1, gardenColIdx);
     gardens.push(gd);
     gardenById[gd.gardenId] = gd;
   }
@@ -1796,7 +1968,7 @@ function archiveActivePersonalGardens(tables, uid, nowMs, rejectSameMonth) {
   return archived;
 }
 
-function applyBootstrapWritebacksLocked(tables, state, nowMs) {
+function collectBootstrapWritebackMutations(tables, state, nowMs) {
   var groupUpdates = [];
   var gardenUpdates = [];
 
@@ -1842,7 +2014,11 @@ function applyBootstrapWritebacksLocked(tables, state, nowMs) {
     gardenUpdates.push(gd);
   }
 
-  commitMutations({ groups: groupUpdates, gardens: gardenUpdates });
+  return { groups: groupUpdates, gardens: gardenUpdates };
+}
+
+function applyBootstrapWritebacksLocked(tables, state, nowMs) {
+  commitMutations(collectBootstrapWritebackMutations(tables, state, nowMs));
 }
 
 function finalizeBootstrapResponse(tables, user, state) {
@@ -2250,92 +2426,32 @@ function handleSubmitEssay(payload, ctx) {
     }
   }
 
-  var result = {
-    wordCount: wordCount,
-    rewardType: null,
-    seedSpeciesId: null,
-    seedRarity: null,
-    isPity: false,
-    decomposedEnergy: 0,
-    overflowEnergy: 0,
-    dailyBaseEnergy: 0,
-    streakCount: user.streakCount,
-    streakMultiplier: 1,
-    milestoneUnlocked: null
-  };
-
   var dailySeedCap = getDailySeedCap(target.group, GAME_CONFIG);
   var userGroupSeedsUsed = target.group ? getUserGroupSeedsUsedToday(user, dayKey) : 0;
-  var canGrantSeed = seedsGivenToday < dailySeedCap
-    && (!target.group || userGroupSeedsUsed < dailySeedCap);
-
-  if (canGrantSeed) {
-    var roll = rollSeed(wordCount, user.pity, target.garden.theme, CATALOG.species, GAME_CONFIG);
-    user.pity = roll.nextPity;
-    if (!user.dex.includes(roll.speciesId)) user.dex.push(roll.speciesId);
-
-    var targetBag = getActiveSeedBag(user, target.group ? 'group' : 'personal');
-    var bagTotal = Object.values(targetBag).reduce(function (a, b) { return a + b; }, 0);
-    if (bagTotal < GAME_CONFIG.seedBagCap) {
-      targetBag[roll.speciesId] = (targetBag[roll.speciesId] || 0) + 1;
-      result.rewardType = 'seed';
-    } else {
-      var decomp = GAME_CONFIG.decomposeEnergy[roll.rarity] || 2;
-      user.energy += decomp;
-      result.rewardType = 'seed_decomposed';
-      result.decomposedEnergy = decomp;
-    }
-    if (target.group) {
-      user.groupSeedDay = dayKey;
-      user.groupSeedsToday = userGroupSeedsUsed + 1;
-    }
-    result.seedSpeciesId = roll.speciesId;
-    result.seedRarity = roll.rarity;
-    result.isPity = roll.isPity;
-  } else {
-    var overflow = calcOverflowEnergy(wordCount, GAME_CONFIG);
-    user.energy += overflow;
-    result.rewardType = 'energy';
-    result.overflowEnergy = overflow;
-  }
-
-  if (myTodayList.length === 0) {
-    var nextStreak = advanceStreakOnWrite({
+  var targetBag = getActiveSeedBag(user, target.group ? 'group' : 'personal');
+  var settled = settleEssayWrite({
+    wordCount: wordCount,
+    dayKey: dayKey,
+    theme: target.garden.theme,
+    isGroup: Boolean(target.group),
+    dailySeedCap: dailySeedCap,
+    seedsGivenToday: seedsGivenToday,
+    userGroupSeedsUsed: userGroupSeedsUsed,
+    userPity: user.pity,
+    userEnergy: user.energy,
+    userStreak: {
       count: user.streakCount,
       lastDay: user.streakLastDay || null,
       prevCount: user.streakPrevCount,
       prevLastDay: user.streakPrevLastDay || null
-    }, dayKey);
-    user.streakCount = nextStreak.count;
-    user.streakLastDay = nextStreak.lastDay || '';
-    user.streakPrevCount = nextStreak.prevCount || 0;
-    user.streakPrevLastDay = nextStreak.prevLastDay || '';
-
-    var mult = getStreakMultiplier(user.streakCount, GAME_CONFIG);
-    var baseE = Math.round(GAME_CONFIG.dailyBaseEnergy * mult);
-    user.energy += baseE;
-    result.dailyBaseEnergy = baseE;
-    result.streakCount = user.streakCount;
-    result.streakMultiplier = mult;
-
-    for (var m = 0; m < GAME_CONFIG.milestones.length; m++) {
-      var ms = GAME_CONFIG.milestones[m];
-      if (user.streakCount >= ms && !user.milestones.includes(ms)) {
-        user.milestones.push(ms);
-        var limSp = CATALOG.species.find(function (s) { return s.theme === 'limited' && s.milestone === ms; });
-        if (limSp) {
-          user.limitedSeeds[limSp.id] = (user.limitedSeeds[limSp.id] || 0) + 1;
-          if (!user.dex.includes(limSp.id)) user.dex.push(limSp.id);
-          result.milestoneUnlocked = limSp;
-        }
-      }
-    }
-  } else {
-    result.streakCount = user.streakCount;
-    result.streakMultiplier = getStreakMultiplier(user.streakCount, GAME_CONFIG);
-  }
-
-  user.updatedAt = now;
+    },
+    userMilestones: user.milestones,
+    targetBag: targetBag,
+    isFirstEssayToday: myTodayList.length === 0,
+    catalogSpecies: CATALOG.species,
+    config: GAME_CONFIG
+  });
+  var result = settled.result;
 
   var isPrivate = (payload && payload.isPrivate !== undefined && payload.isPrivate !== null)
     ? Boolean(payload.isPrivate)
@@ -2349,9 +2465,7 @@ function handleSubmitEssay(payload, ctx) {
     wordCount: wordCount,
     private: isPrivate,
     cardStyle: cardStyle,
-    reward: result.rewardType === 'energy'
-      ? { type: 'energy', energy: result.overflowEnergy }
-      : { type: 'seed', speciesId: result.seedSpeciesId },
+    reward: settled.reward,
     reactions: {},
     createdAt: now,
     updatedAt: now
@@ -2360,6 +2474,32 @@ function handleSubmitEssay(payload, ctx) {
   var updatedDayList = myTodayList.concat([rawEssay]);
   // 先寫隨筆儲存格（內含 49,000 字元上限檢查，超限時不寫使用者列）
   writeEssayCell(essayIndex, dayKey, user.uid, updatedDayList);
+
+  user.pity = settled.nextPity;
+  user.energy = settled.nextEnergy;
+  user.streakCount = settled.nextStreak.count;
+  user.streakLastDay = settled.nextStreak.lastDay || '';
+  user.streakPrevCount = settled.nextStreak.prevCount || 0;
+  user.streakPrevLastDay = settled.nextStreak.prevLastDay || '';
+  if (settled.addedBagSeedId) {
+    targetBag[settled.addedBagSeedId] = (targetBag[settled.addedBagSeedId] || 0) + 1;
+  }
+  if (settled.nextGroupSeedDay !== null) {
+    user.groupSeedDay = settled.nextGroupSeedDay;
+    user.groupSeedsToday = settled.nextGroupSeedsToday;
+  }
+  for (var um = 0; um < settled.unlockedMilestones.length; um++) {
+    user.milestones.push(settled.unlockedMilestones[um]);
+  }
+  for (var ul = 0; ul < settled.unlockedLimitedSeeds.length; ul++) {
+    var limId = settled.unlockedLimitedSeeds[ul];
+    user.limitedSeeds[limId] = (user.limitedSeeds[limId] || 0) + 1;
+  }
+  for (var ud = 0; ud < settled.unlockedDexIds.length; ud++) {
+    var dexId = settled.unlockedDexIds[ud];
+    if (!user.dex.includes(dexId)) user.dex.push(dexId);
+  }
+  user.updatedAt = now;
   commitMutations({ users: [user] });
 
   var days = computeUserAndGroupDays(user, target.group, Object.assign({}, todayMatrix, {
@@ -2524,16 +2664,14 @@ function handleMakeUpYesterday(payload, ctx) {
 
   user.energy -= GAME_CONFIG.makeUpCost;
   user.makeupDays.push(yesterdayKey);
-  var dayBefore = addDays(todayKey, -2);
-  var bridgedPreviousStreak = user.streakLastDay === todayKey
-    ? (user.streakPrevLastDay === dayBefore && Number(user.streakPrevCount || 0) > 0)
-    : (user.streakLastDay === dayBefore && Number(user.streakCount || 0) > 0);
-  var repaired = repairStreakOnMakeUp({
+  var streakInput = {
     count: user.streakCount,
     lastDay: user.streakLastDay || null,
     prevCount: user.streakPrevCount,
     prevLastDay: user.streakPrevLastDay || null
-  }, todayKey);
+  };
+  var bridgedPreviousStreak = hasStreakBrokenYesterday(streakInput, todayKey);
+  var repaired = repairStreakOnMakeUp(streakInput, todayKey);
   user.streakCount = repaired.count;
   user.streakLastDay = repaired.lastDay || '';
   user.streakPrevCount = repaired.prevCount || 0;
@@ -2576,13 +2714,7 @@ function handlePlantSeed(payload, ctx) {
 
   if (garden.status !== 'active') throw appError('READ_ONLY_GARDEN', '封存或快照區域無法種植新植物');
   assertGardenInteractive(ctx.tables, garden);
-  var coords = assertValidCoords(garden, payload && payload.x, payload && payload.y);
-  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
-    throw appError('VALIDATION_ERROR', '此位置禁止擺放物件');
-  }
-  if (isCellOccupied(garden, coords.nx, coords.ny)) {
-    throw appError('CELL_OCCUPIED', '此位置已經有植物或裝飾，不能重疊擺放');
-  }
+  var coords = assertPlaceableCoords(garden, payload && payload.x, payload && payload.y);
 
   var sp = SPECIES_MAP[speciesId];
   if (!sp) throw appError('SEED_NOT_FOUND', '找不到該植物品種');
@@ -2626,26 +2758,64 @@ function handlePlantSeed(payload, ctx) {
   return { plant: plant, user: toUserDto(ctx.user) };
 }
 
-function resolveGardenPlantEvalState(plant, garden, tables, user, nowMs) {
+// 預取指定花園未定案植物所需的單次 essays 切片，避免擴地迴圈 N+1 重複讀表
+function buildGardenPlantEvalResolver(garden, tables, fallbackUser, nowMs, candidatePlants) {
   var group = garden.ownerType === 'group' ? tables.groupById[garden.ownerId] : null;
-  var tz = group ? group.timezone : user.timezone;
+  var tz = group ? group.timezone : fallbackUser.timezone;
   var todayKey = getGameDayKey(nowMs, tz, GAME_CONFIG.dayBoundaryHour);
-  if (plant.finalStage) {
-    return evaluatePlantState(plant, {}, todayKey, garden.ownerType);
+
+  var minPlantedDay = null;
+  var ownerUids = [];
+  var plantsToCheck = candidatePlants || Object.values((garden.items && garden.items.plants) || {});
+  for (var i = 0; i < plantsToCheck.length; i++) {
+    var p = plantsToCheck[i];
+    if (!p || p.finalStage) continue;
+    if (!minPlantedDay || p.plantedDay < minPlantedDay) minPlantedDay = p.plantedDay;
+    if (p.plantedBy && !ownerUids.includes(p.plantedBy)) ownerUids.push(p.plantedBy);
   }
-  var essayIndex = loadEssaysIndex();
-  var targetUids = group ? Array.from(new Set(group.memberUids.concat(group.formerMemberUids))) : [user.uid];
-  var matrix = fetchEssaysMatrixSlice(essayIndex, targetUids, function (dk) { return dk >= plant.plantedDay; });
-  var days = computeUserAndGroupDays(user, group, matrix);
-  return evaluatePlantState(plant, garden.ownerType === 'group' ? days.groupDays : days.userDays, todayKey, garden.ownerType);
+
+  var matrix = null;
+  var groupDays = null;
+  var userDaysByUid = {};
+  if (minPlantedDay) {
+    var essayIndex = loadEssaysIndex();
+    var targetUids = group
+      ? Array.from(new Set(group.memberUids.concat(group.formerMemberUids)))
+      : (ownerUids.length ? ownerUids : [fallbackUser.uid]);
+    matrix = fetchEssaysMatrixSlice(essayIndex, targetUids, function (dk) { return dk >= minPlantedDay; });
+    if (group) {
+      groupDays = computeUserAndGroupDays(fallbackUser, group, matrix).groupDays;
+    }
+  }
+
+  return function (plant) {
+    if (plant.finalStage) {
+      return evaluatePlantState(plant, {}, todayKey, garden.ownerType);
+    }
+    var daysMap;
+    if (group) {
+      daysMap = groupDays;
+    } else {
+      var owner = tables.userByUid[plant.plantedBy] || fallbackUser;
+      if (!userDaysByUid[owner.uid]) {
+        userDaysByUid[owner.uid] = computeUserAndGroupDays(owner, null, matrix).userDays;
+      }
+      daysMap = userDaysByUid[owner.uid];
+    }
+    return evaluatePlantState(plant, daysMap, todayKey, garden.ownerType);
+  };
 }
 
-function assertPlaceableCoords(garden, rawX, rawY) {
+function resolveGardenPlantEvalState(plant, garden, tables, user, nowMs) {
+  return buildGardenPlantEvalResolver(garden, tables, user, nowMs, [plant])(plant);
+}
+
+function assertPlaceableCoords(garden, rawX, rawY, ignoreItemId) {
   var coords = assertValidCoords(garden, rawX, rawY);
   if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
     throw appError('VALIDATION_ERROR', '此位置禁止擺放物件');
   }
-  if (isCellOccupied(garden, coords.nx, coords.ny)) {
+  if (isCellOccupied(garden, coords.nx, coords.ny, ignoreItemId)) {
     throw appError('CELL_OCCUPIED', '此位置已經有植物或裝飾，不能重疊擺放');
   }
   return coords;
@@ -2832,10 +3002,6 @@ function handleBuyAndPlaceDecor(payload, ctx) {
 
   if (garden.status === 'snapshot') throw appError('READ_ONLY_GARDEN', '唯讀快照無法佈置');
   assertGardenInteractive(ctx.tables, garden);
-  var coords = assertValidCoords(garden, payload && payload.x, payload && payload.y);
-  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
-    throw appError('VALIDATION_ERROR', '此位置禁止擺放物件');
-  }
   var item = DECOR_MAP[itemId];
   if (!item) throw appError('NOT_FOUND', '找不到該裝飾商品');
   var avail = getDecorAvailability(item, garden, CATALOG.themes);
@@ -2843,9 +3009,7 @@ function handleBuyAndPlaceDecor(payload, ctx) {
   if (ctx.user.energy < item.cost) {
     throw appError('INSUFFICIENT_ENERGY', '能量不足（需要 ' + item.cost + ' 能量）');
   }
-  if (isCellOccupied(garden, coords.nx, coords.ny)) {
-    throw appError('CELL_OCCUPIED', '此位置已經有植物或裝飾，不能重疊擺放');
-  }
+  var coords = assertPlaceableCoords(garden, payload && payload.x, payload && payload.y);
 
   var now = ENV.nowMs();
   var did = makeId('decor_', now);
@@ -2895,13 +3059,7 @@ function handleMoveGridItem(payload, ctx) {
     throw appError('FORBIDDEN', kind === 'plant' ? '只能移動自己種植的植物' : '只能移動自己擺放的裝飾');
   }
 
-  var coords = assertValidCoords(garden, payload && payload.newX, payload && payload.newY);
-  if (isCellForbidden(garden, coords.nx, coords.ny, GAME_CONFIG)) {
-    throw appError('VALIDATION_ERROR', '目標位置禁止擺放物件');
-  }
-  if (isCellOccupied(garden, coords.nx, coords.ny, itemId)) {
-    throw appError('CELL_OCCUPIED', '目標位置已經有植物或裝飾，不能重疊擺放');
-  }
+  var coords = assertPlaceableCoords(garden, payload && payload.newX, payload && payload.newY, itemId);
 
   obj.x = coords.nx;
   obj.y = coords.ny;
@@ -2987,15 +3145,18 @@ function handleExpandGarden(payload, ctx) {
 
   var now = ENV.nowMs();
   var nextSize = garden.size + 1;
+  var nextProbe = { theme: garden.theme, size: nextSize };
+  var forbiddenPlants = Object.values((garden.items && garden.items.plants) || {}).filter(function (pl) {
+    return pl && isCellForbidden(nextProbe, pl.x, pl.y, GAME_CONFIG);
+  });
+  var evalResolver = buildGardenPlantEvalResolver(garden, ctx.tables, ctx.user, now, forbiddenPlants);
   var recall = applyForbiddenExpansionRecall({
     region: garden,
     nextSize: nextSize,
     usersByUid: ctx.tables.userByUid,
     config: GAME_CONFIG,
     nowMs: now,
-    resolvePlantEvalState: function (pl) {
-      return resolveGardenPlantEvalState(pl, garden, ctx.tables, ctx.tables.userByUid[pl.plantedBy] || ctx.user, now);
-    }
+    resolvePlantEvalState: evalResolver
   });
 
   ctx.user.energy -= cost;
@@ -3115,11 +3276,15 @@ function handleJoinGroup(payload, ctx) {
   ctx.user.groupSeeds = {};
   ctx.user.updatedAt = now;
 
-  commitMutations({ groups: [group], gardens: gardenUpdates, users: [ctx.user] });
-
   var essayIndex = loadEssaysIndex();
   var state = computeBootstrapState(ctx.tables, essayIndex, ctx.user, 2, now);
-  if (state.needsWriteback) applyBootstrapWritebacksLocked(ctx.tables, state, now);
+  var groupUpdates = [group];
+  if (state.needsWriteback) {
+    var wb = collectBootstrapWritebackMutations(ctx.tables, state, now);
+    groupUpdates = groupUpdates.concat(wb.groups);
+    gardenUpdates = gardenUpdates.concat(wb.gardens);
+  }
+  commitMutations({ groups: groupUpdates, gardens: gardenUpdates, users: [ctx.user] });
   var res = finalizeBootstrapResponse(ctx.tables, ctx.user, state);
 
   return {
@@ -3220,7 +3385,7 @@ function handleLeaveGroup(payload, ctx) {
   }
   ctx.user.activeGroupId = '';
   ctx.user.groupSeeds = {};
-  purgeGroupBackpackPlants(ctx.user, groupGardenIds);
+  purgeGroupBackpackPlants(ctx.user.backpack, groupGardenIds);
   ctx.user.lastLeftGroupDay = pToday;
   ctx.user.updatedAt = now;
 
@@ -3480,6 +3645,7 @@ if (typeof module !== 'undefined' && module.exports) {
     getDecorAvailability: getDecorAvailability,
     resolveGroupThemeVote: resolveGroupThemeVote,
     canRescuePlantByMakeUp: canRescuePlantByMakeUp,
+    hasStreakBrokenYesterday: hasStreakBrokenYesterday,
     isCellOccupied: isCellOccupied,
     isCellForbidden: isCellForbidden,
     canStorePlant: canStorePlant,
@@ -3492,7 +3658,9 @@ if (typeof module !== 'undefined' && module.exports) {
     getUserGroupSeedsUsedToday: getUserGroupSeedsUsedToday,
     canCreateGroupToday: canCreateGroupToday,
     getDailySeedCap: getDailySeedCap,
+    purgeGroupBackpackPlants: purgeGroupBackpackPlants,
     findNearestFreeCell: findNearestFreeCell,
-    applyForbiddenExpansionRecall: applyForbiddenExpansionRecall
+    applyForbiddenExpansionRecall: applyForbiddenExpansionRecall,
+    settleEssayWrite: settleEssayWrite
   };
 }

@@ -292,6 +292,7 @@ function makeMockGasEnv({ withContentService = false } = {}) {
   let lockShouldFail = false;
   let locked = false;
   let batchUpdateCalls = 0;
+  let batchGetCalls = 0;
   const backups = [];
 
   const makeTabState = (initRows, maxRows, maxCols) => ({
@@ -401,6 +402,7 @@ function makeMockGasEnv({ withContentService = false } = {}) {
       Spreadsheets: {
         Values: {
           batchGet: (id, opts) => {
+            batchGetCalls += 1;
             assert.equal(id, gas.SPREADSHEET_ID);
             assert.equal(opts.valueRenderOption, 'UNFORMATTED_VALUE');
             return {
@@ -475,7 +477,9 @@ function makeMockGasEnv({ withContentService = false } = {}) {
     setLockFail: (v) => { lockShouldFail = v; },
     isLocked: () => locked,
     getBatchUpdateCount: () => batchUpdateCalls,
-    resetBatchUpdateCount: () => { batchUpdateCalls = 0; }
+    resetBatchUpdateCount: () => { batchUpdateCalls = 0; },
+    getBatchGetCount: () => batchGetCalls,
+    resetBatchGetCount: () => { batchGetCalls = 0; }
   };
   gas.__setGasEnv(env);
   return env;
@@ -525,6 +529,16 @@ eq(
   fileCat.bgThemes.map(({ id, name, cost }) => ({ id, name, cost })),
   'bgThemes mismatch'
 );
+eq(
+  gas.CATALOG.cardStyles,
+  fileCat.cardStyles.map(({ id, name }) => ({ id, name })),
+  'cardStyles mismatch'
+);
+eq(
+  gas.CATALOG.reactions,
+  fileCat.reactions.map(({ id, label }) => ({ id, label })),
+  'reactions mismatch'
+);
 eq(gas.HEADERS.users.length, 23, 'users must have 23 cols');
 eq(gas.HEADERS.groups.length, 14, 'groups must have 14 cols');
 eq(gas.HEADERS.gardens.length, 12, 'gardens must have 12 cols');
@@ -544,6 +558,11 @@ for (const dk of ['2026-11-27', '2026-11-28', '2026-11-30', '2026-02-26', '2026-
 for (const m of [1, 2, 3, 4, 5]) {
   eq(gas.getDailySeedCap({ memberUids: Array(m).fill('u') }, fileCfg), eng.getDailySeedCap({ memberUids: Array(m).fill('u') }, fileCfg), `getDailySeedCap(${m})`);
 }
+eq(
+  gas.getDailySeedCap({ type: 'personal', memberUids: ['u1', 'u2', 'u3', 'u4', 'u5'] }, fileCfg),
+  eng.getDailySeedCap({ type: 'personal', memberUids: ['u1', 'u2', 'u3', 'u4', 'u5'] }, fileCfg),
+  'getDailySeedCap ignores memberUids on personal garden'
+);
 for (const txt of ['', '十個字測試這是一篇中文', 'Hello world 2026! 你好嗎？', "don't stop 123 中文"]) {
   eq(gas.countEssayWords(txt), eng.countEssayWords(txt), `countEssayWords(${txt})`);
 }
@@ -697,6 +716,66 @@ eq(gas.getUserGroupSeedsUsedToday({ groupSeedDay: '2026-11-20', groupSeedsToday:
    eng.getUserGroupSeedsUsedToday({ groupSeedDay: '2026-11-20', groupSeedsToday: 2 }, '2026-11-20'), 'getUserGroupSeedsUsedToday');
 eq(gas.canCreateGroupToday({ lastLeftGroupDay: '2026-11-20' }, '2026-11-20'),
    eng.canCreateGroupToday({ lastLeftGroupDay: '2026-11-20' }, '2026-11-20'), 'canCreateGroupToday same day');
+
+// 補齊對拍：hasStreakBrokenYesterday / getActiveSeedBag / purgeGroupBackpackPlants / findNearestFreeCell / applyForbiddenExpansionRecall / settleEssayWrite
+for (const st of [
+  { count: 5, lastDay: '2026-11-18', prevCount: 0, prevLastDay: null },
+  { count: 1, lastDay: '2026-11-20', prevCount: 4, prevLastDay: '2026-11-18' },
+  { count: 3, lastDay: '2026-11-19', prevCount: 2, prevLastDay: '2026-11-18' }
+]) {
+  eq(gas.hasStreakBrokenYesterday(st, '2026-11-20'), eng.hasStreakBrokenYesterday(st, '2026-11-20'), 'hasStreakBrokenYesterday');
+}
+
+const seedBagUser = { seeds: { fb_c1: 2 }, groupSeeds: { fo_c1: 1 } };
+eq(gas.getActiveSeedBag(seedBagUser, { type: 'personal' }), eng.getActiveSeedBag(seedBagUser, { type: 'personal' }), 'getActiveSeedBag personal');
+eq(gas.getActiveSeedBag(seedBagUser, { type: 'group' }), eng.getActiveSeedBag(seedBagUser, { type: 'group' }), 'getActiveSeedBag group');
+
+const bpGas = { plants: { p1: { id: 'p1', originGardenId: 'g1' }, p2: { id: 'p2', originGardenId: 'g2' } }, decor: {} };
+const bpEng = JSON.parse(JSON.stringify(bpGas));
+eq(gas.purgeGroupBackpackPlants(bpGas, new Set(['g1'])), eng.purgeGroupBackpackPlants(bpEng, new Set(['g1'])), 'purgeGroupBackpackPlants Set count');
+eq(bpGas, bpEng, 'purgeGroupBackpackPlants Set state');
+
+const recallRegionBase = {
+  id: 'g_rec_1',
+  theme: 'oasis',
+  month: '2026-11',
+  size: 7,
+  items: {
+    plants: {
+      pl_grown: { id: 'pl_grown', speciesId: 'oa_c1', x: 4, y: 2, plantedBy: 'u1', plantedDay: '2026-11-01', requiredDays: 1, finalStage: 'grown', hadWilt: false },
+      pl_growing: { id: 'pl_growing', speciesId: 'oa_c1', x: 4, y: 3, plantedBy: 'u1', plantedDay: '2026-11-20', requiredDays: 3 }
+    },
+    decor: {
+      dc_bad: { id: 'dc_bad', itemId: 'dec_sundial', x: 5, y: 3, placedBy: 'u1' }
+    }
+  }
+};
+eq(
+  gas.findNearestFreeCell({ ...recallRegionBase.items, theme: 'oasis' }, 8, 4, 3, 'pl_growing', fileCfg),
+  eng.findNearestFreeCell({ ...recallRegionBase.items, theme: 'oasis' }, 8, 4, 3, 'pl_growing', fileCfg),
+  'findNearestFreeCell'
+);
+const recGasUsers = { u1: { uid: 'u1', backpack: { plants: {}, decor: {} }, updatedAt: 0 } };
+const recEngUsers = JSON.parse(JSON.stringify(recGasUsers));
+const recGasRegion = JSON.parse(JSON.stringify(recallRegionBase));
+const recEngRegion = JSON.parse(JSON.stringify(recallRegionBase));
+eq(
+  gas.applyForbiddenExpansionRecall({ region: recGasRegion, nextSize: 8, usersByUid: recGasUsers, config: fileCfg, nowMs: 1234, resolvePlantEvalState: (p) => gas.evaluatePlantState(p, {}, '2026-11-20', 'personal') }),
+  eng.applyForbiddenExpansionRecall({ region: recEngRegion, nextSize: 8, usersByUid: recEngUsers, config: fileCfg, nowMs: 1234, resolvePlantEvalState: (p) => eng.evaluatePlantState(p, {}, '2026-11-20', 'personal') }),
+  'applyForbiddenExpansionRecall result'
+);
+eq(recGasRegion, recEngRegion, 'applyForbiddenExpansionRecall region');
+eq(recGasUsers, recEngUsers, 'applyForbiddenExpansionRecall users');
+
+const settleSpecies = gas.CATALOG.species;
+const settleCases = [
+  { wordCount: 25, dayKey: '2026-11-20', theme: 'flowerbed', isGroup: false, dailySeedCap: 3, seedsGivenToday: 0, userGroupSeedsUsed: 0, userPity: 0, userEnergy: 65, userStreak: { count: 6, lastDay: '2026-11-19', prevCount: 0, prevLastDay: null }, userMilestones: [], targetBag: { fb_c1: 1 }, isFirstEssayToday: true, catalogSpecies: settleSpecies, config: fileCfg },
+  { wordCount: 30, dayKey: '2026-11-20', theme: 'forest', isGroup: true, dailySeedCap: 4, seedsGivenToday: 1, userGroupSeedsUsed: 2, userPity: 10, userEnergy: 100, userStreak: { count: 1, lastDay: '2026-11-20', prevCount: 0, prevLastDay: null }, userMilestones: [], targetBag: { fo_c1: 30 }, isFirstEssayToday: false, catalogSpecies: settleSpecies, config: fileCfg },
+  { wordCount: 150, dayKey: '2026-11-20', theme: 'oasis', isGroup: true, dailySeedCap: 3, seedsGivenToday: 3, userGroupSeedsUsed: 0, userPity: 3, userEnergy: 10, userStreak: { count: 29, lastDay: '2026-11-19', prevCount: 0, prevLastDay: null }, userMilestones: [7], targetBag: {}, isFirstEssayToday: true, catalogSpecies: settleSpecies, config: fileCfg }
+];
+for (const sc of settleCases) {
+  eq(gas.settleEssayWrite(sc, () => 0.23), eng.settleEssayWrite(sc, () => 0.23), `settleEssayWrite(${sc.theme},${sc.isGroup})`);
+}
 console.log('[TC-S05] PASSED');
 
 // ----------------------------------------------------------------------------
@@ -1005,6 +1084,37 @@ for (let k = 1; k <= 4; k++) {
 const m6 = ok('auth', '', { username: 'u_test_gm6', password: 'pw12' });
 fail('joinGroup', m6.sessionToken, { inviteCode: gInfo.group.inviteCode }, 'GROUP_FULL');
 
+// joinGroup writes once even when bootstrap needsWriteback triggers (2026-12-31 vote window)
+const jSingleHost = ok('auth', '', { username: 'u_test_jg_host', password: 'pw12' });
+const jSingleGrp = ok('createGroup', jSingleHost.sessionToken, { name: '單次批寫測試', theme: 'forest' });
+const jSingleGuest = ok('auth', '', { username: 'u_test_jg_guest', password: 'pw12' });
+mock.resetBatchUpdateCount();
+const jSingleJoined = ok('joinGroup', jSingleGuest.sessionToken, { inviteCode: jSingleGrp.group.inviteCode });
+eq(jSingleJoined.group.themeVoteMonth, '2027-01', 'joinGroup applied bootstrap vote window writeback');
+eq(mock.getBatchUpdateCount(), 1, 'joinGroup performs single batchUpdate even with bootstrap writeback');
+
+// expandGarden prefetches essays slice once (no N+1) for multiple immature plants in newly forbidden cells
+const expHost = ok('auth', '', { username: 'u_test_exp_n1', password: 'pw12' });
+const expRow = mock.sheets.users.rows.find((r) => r[0] === 'u_test_exp_n1');
+expRow[7] = 2000;
+expRow[13] = JSON.stringify({ oa_c1: 3 });
+const expBoot = ok('bootstrap', expHost.sessionToken, {});
+let expGid = expBoot.gardens.find((g) => g.ownerType === 'personal' && g.status === 'active').gardenId;
+// move to oasis next month (2027-01-05) so 7x7 -> 8x8 has 3 newly forbidden cells (4,2), (4,3), (5,3)
+mock.setNowMs(Date.UTC(2027, 0, 5, 10, 0, 0));
+expGid = ok('startNewMonthGarden', expHost.sessionToken, { theme: 'oasis' }).garden.gardenId;
+ok('submitEssay', expHost.sessionToken, { content: '綠洲擴地預取測試隨筆超過十個字內容' });
+ok('expandGarden', expHost.sessionToken, { gardenId: expGid }); // 6x6
+ok('expandGarden', expHost.sessionToken, { gardenId: expGid }); // 7x7
+ok('plantSeed', expHost.sessionToken, { gardenId: expGid, speciesId: 'oa_c1', x: 4, y: 2 });
+ok('plantSeed', expHost.sessionToken, { gardenId: expGid, speciesId: 'oa_c1', x: 4, y: 3 });
+ok('plantSeed', expHost.sessionToken, { gardenId: expGid, speciesId: 'oa_c1', x: 5, y: 3 });
+mock.resetBatchGetCount();
+const exp8 = ok('expandGarden', expHost.sessionToken, { gardenId: expGid }); // 7x7 -> 8x8
+eq(exp8.recallSummary.relocatedPlants.length, 3, 'all 3 immature forbidden plants relocated');
+eq(mock.getBatchGetCount(), 3, 'expandGarden does loadCoreTables + 1 loadEssaysIndex + 1 fetchEssaysMatrixSlice (no N+1)');
+mock.setNowMs(Date.UTC(2026, 11, 31, 6, 0, 0)); // restore 2026-12-31
+
 // getEssaysByMonth & personal startNewMonthGarden
 const histEssays = ok('getEssaysByMonth', tokA, { month: '2026-11' });
 assert.ok(histEssays.essays.length >= 4, 'getEssaysByMonth returns Nov essays');
@@ -1284,7 +1394,7 @@ const fileCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'config', 'game-co
 const fileCat = JSON.parse(fs.readFileSync(path.join(rootDir, 'config', 'catalog.json'), 'utf8'));
 const { createMemoryStorage } = await import('./src/store.js');
 const { CloudClient, SESSION_STORAGE_KEY } = await import('./src/cloud-client.js');
-const { CloudGardenStore, CLOUD_STATE_STORAGE_KEY, USER_PREFS_STORAGE_KEY } = await import('./src/cloud-store.js');
+const { CloudGardenStore, createGardenStore, CLOUD_STATE_STORAGE_KEY, USER_PREFS_STORAGE_KEY } = await import('./src/cloud-store.js');
 
 const eq = (a, b, msg) => assert.deepStrictEqual(a, b, msg);
 
@@ -1408,17 +1518,22 @@ eq(storeA.getMemberDisplayName('u_test_p3b_a'), '雲端漫遊者', 'getMemberDis
 // submitEssay & 便條紙偏好以 uid 隔離同步至 unified USER_PREFS_STORAGE_KEY（不存伺服器 users 表）
 const sub1 = await storeA.submitEssay('第一篇雲端隨筆超過十個中文字測試', true, 'u_test_p3b_a', 'card5');
 eq(sub1.result.rewardType, 'seed', 'essay 1 gets seed');
-eq(storeA.currentGarden().days['2026-11-20'].seedsGiven, 1, 'app.js reads personal garden.days[today].seedsGiven (L6 regression)');
-eq(storeA.currentUser().days['2026-11-20'].seedsGiven, 1, 'personal seedsGiven derived from essays (L6 regression)');
+eq(storeA.getTodaySeedQuota().seedsGiven, 1, 'getTodaySeedQuota computes personal seedsGiven from essays');
 eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'].cardStyle, 'card5', 'card5 synced per-uid to USER_PREFS_STORAGE_KEY');
 eq(storeA.getCarouselEssays().length, 1, 'carousel has 1 essay');
 assert.equal(storeA.currentUser().dex[sub1.result.seedSpeciesId], true, 'dex mapped to boolean object');
 
-// updateEssayContent（無須顯式傳入 dayKey/authorUid 亦能自動定位）
+// updateEssayContent（無須顯式傳入 dayKey/authorUid 亦能自動定位）與雲端 setEssayCardStyle 一致性
 const upd1 = await storeA.updateEssayContent(sub1.essay.id, '修改後的隨筆文字總共十四個字', true, 'card6');
 eq(upd1.wordCount, 14, 'updated wordCount 14');
 eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'].cardStyle, 'card6', 'card6 synced per-uid on edit');
 eq(storeA.currentUser().days['2026-11-20'].words, 14, 'userDays words updated');
+const styledRes = await storeA.setEssayCardStyle(sub1.essay.id, 'card3');
+eq(styledRes, 'card3', 'setEssayCardStyle delegates real essay update cleanly');
+eq(storeA.getCarouselEssays().find((e) => e.id === sub1.essay.id).cardStyle, 'card3', 'cloud essay cardStyle persisted');
+eq(storeA.getCapabilities(), { isCloud: true, hasAccountAuth: true, supportsLocalDebug: false, supportsMonthJump: false }, 'cloud capabilities contract');
+const localFactoryStore = createGardenStore(fileCfg, fileCat, { search: '?mode=local', storage: createMemoryStorage() });
+eq(localFactoryStore.getCapabilities(), { isCloud: false, hasAccountAuth: false, supportsLocalDebug: true, supportsMonthJump: true }, 'local capabilities via createGardenStore');
 
 // 同一裝置多帳號偏好完全隔離 + 過期雲端快取淘汰 + AUTH_INVALID 立即清空快取
 const sharedStorage = createMemoryStorage();
@@ -1564,6 +1679,8 @@ eq(gain, 5, 'rare seed decomposed for 5 energy');
 
 const expReg = await storeA.expandActiveRegion();
 eq(expReg.size, 6, 'personal garden expanded to 6x6');
+eq(expReg.expansions, 1, 'personal garden expansions count');
+assert.ok('recallSummary' in expReg, 'expandActiveRegion returns recallSummary directly');
 
 // 多人開團、加團、退團快照與前成員暱稱保留
 const grpCreated = await storeA.createGroupGarden('星辰共筆圈', 'forest');

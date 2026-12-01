@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261201d"
+ASSET_VER = "20261201e"
 
 
 def load_text(name):
@@ -21,6 +21,8 @@ def load_text(name):
 cfg = json.loads(load_text(os.path.join("config", "game-config.json")))
 cat = json.loads(load_text(os.path.join("config", "catalog.json")))
 app_js = load_text(os.path.join("src", "app.js"))
+island_stage_js = load_text(os.path.join("src", "island-stage.js"))
+reaction_tray_js = load_text(os.path.join("src", "reaction-tray.js"))
 store_js = load_text(os.path.join("src", "store.js"))
 cloud_store_js = load_text(os.path.join("src", "cloud-store.js"))
 engine_js = load_text(os.path.join("src", "engine.js"))
@@ -41,7 +43,9 @@ for d in cat["decor"]:
     assert "scaleFactor" not in d, f"Unexpected legacy scaleFactor on {d['id']}"
 
 assert "scaleFactor" not in app_js and "defaultScaleBySize" not in app_js, "app.js must not reference legacy scaleFactor/defaultScaleBySize"
-assert "STANDARD_SPRITE_W" not in app_js and "config.spriteScale" in app_js, "app.js must read spriteScale from game-config.json"
+assert "scaleFactor" not in island_stage_js and "defaultScaleBySize" not in island_stage_js, "island-stage.js must not reference legacy scaleFactor/defaultScaleBySize"
+assert "STANDARD_SPRITE_W" not in app_js and "STANDARD_SPRITE_W" not in island_stage_js and "config.spriteScale" in island_stage_js, "island-stage.js must read spriteScale from game-config.json"
+assert "typeof document" not in app_js, "app.js must not need typeof document guard after pure geometry extraction"
 assert isinstance(cfg["homeEssayLimit"], int) and cfg["homeEssayLimit"] > 0, "game-config.json must define positive homeEssayLimit"
 assert "HOME_ESSAY_LIMIT" not in app_js and "config.homeEssayLimit" in app_js, "app.js must read homeEssayLimit from config"
 assert "|| 100" not in engine_js and "200 /" not in engine_js, "engine.js must use dynamic maxTotalWidth without hardcoded 100/200"
@@ -49,8 +53,10 @@ assert "|| 100" not in engine_js and "200 /" not in engine_js, "engine.js must u
 # 版本號一致性檢查
 assert f"./src/app.js?v={ASSET_VER}" in index_html, f"index.html must reference ./src/app.js?v={ASSET_VER}"
 assert f"const ASSET_VER = '{ASSET_VER}';" in app_js, f"app.js ASSET_VER must be {ASSET_VER}"
-for mod in ("engine.js", "store.js", "cloud-store.js", "cloud-client.js", "bg-manager.js"):
+for mod in ("engine.js", "store.js", "cloud-store.js", "bg-manager.js", "island-stage.js", "reaction-tray.js"):
     assert f"./{mod}?v={ASSET_VER}" in app_js, f"app.js must import {mod}?v={ASSET_VER}"
+assert "cloud-client.js" not in app_js, "app.js must not import cloud-client.js directly"
+assert f"./engine.js?v={ASSET_VER}" in island_stage_js, f"island-stage.js must import engine.js?v={ASSET_VER}"
 assert f"./engine.js?v={ASSET_VER}" in store_js, f"store.js import must use ?v={ASSET_VER}"
 for mod in ("engine.js", "store.js", "cloud-client.js"):
     assert f"./{mod}?v={ASSET_VER}" in cloud_store_js, f"cloud-store.js must import {mod}?v={ASSET_VER}"
@@ -72,6 +78,8 @@ assert 'id="dynamic-fg-layer"' in index_html, "index.html must define #dynamic-f
 assert 'id="garden-bg-selector-bar"' in index_html, "index.html must define #garden-bg-selector-bar"
 assert "bgManager.init" in app_js and "store.setBgTheme" in app_js, "app.js must bind bgManager.init and route theme switches via store.setBgTheme"
 assert "bgManager.setTheme" not in app_js, "app.js must not call dead bgManager.setTheme fallback"
+assert "onScreenChange" not in bg_manager_js and "onScreenChange" not in bg_themes_js, "Dead onScreenChange seam must be removed"
+assert "translate3d(450px" not in bg_themes_js, "Stale 450px cloudFloatLeftToRight keyframe must be unified"
 
 # 架構封裝契約（Seam & Locality）與清理規則檢查
 assert "store.notify()" not in app_js, "app.js must not call store.notify() directly"
@@ -80,6 +88,13 @@ assert "calculateBeauty" not in engine_js and "getDecorBeautyBonus" not in store
 assert "美觀度" not in app_js, "app.js must not display removed beauty metric"
 assert "streak.count >= 30" not in app_js, "app.js must not hardcode streak multiplier thresholds"
 assert "export function createMemoryStorage" in store_js, "store.js must export injectable memory storage adapter"
+assert "export class GardenStateBase" in store_js and "export class GardenStore extends GardenStateBase" in store_js, "store.js must define GardenStateBase extended by GardenStore"
+assert "export class CloudGardenStore extends GardenStateBase" in cloud_store_js, "CloudGardenStore must extend GardenStateBase"
+assert "export function createGardenStore" in cloud_store_js, "cloud-store.js must export createGardenStore factory seam"
+assert "_recomputePersonalSeedsGiven" not in cloud_store_js, "CloudGardenStore must not retain _recomputePersonalSeedsGiven"
+assert "store.isCloud" not in app_js and "store.state" not in app_js, "app.js must consume Store interface instead of store.isCloud / store.state"
+assert "lastExpansionRecall" not in app_js and "lastExpansionRecall" not in store_js and "lastExpansionRecall" not in cloud_store_js, "lastExpansionRecall side-channel must be removed"
+assert "resolveRunMode" not in app_js and "CLOUD_STATE_STORAGE_KEY" not in app_js and "SESSION_STORAGE_KEY" not in app_js and "essay_garden_state_v4" not in app_js, "app.js must delegate mode/storage keys to createGardenStore"
 
 # SSOT、無效 Tailwind v4 class 與殘留死碼／系統 Emoji 檢查
 for dead_cfg in ["upgradeBase", "maxLevel", "voteOpensDaysBefore"]:
@@ -92,9 +107,9 @@ assert isinstance(presets, dict) and len(presets) > 0, "game-config.json must de
 for legacy_field in ["cliffColors", "sizeClass", "archetype", "colors", "kind", "critter", "bgClass"]:
     assert f'"{legacy_field}"' not in json.dumps(cat, ensure_ascii=False), f"Legacy SVG field in catalog.json: {legacy_field}"
 for bad_tw in ["blur-xs", "shadow-xs", "backdrop-blur-xs"]:
-    assert bad_tw not in index_html and bad_tw not in app_js, f"Invalid Tailwind v4 class: {bad_tw}"
+    assert bad_tw not in index_html and bad_tw not in app_js and bad_tw not in island_stage_js and bad_tw not in reaction_tray_js, f"Invalid Tailwind v4 class: {bad_tw}"
 for sym in ["🗳", "🥀", "⏳", "⚡", "🌿", "🦊"]:
-    assert sym not in store_js and sym not in app_js, f"Unexpected system emoji in code: {sym}"
+    assert sym not in store_js and sym not in app_js and sym not in island_stage_js and sym not in reaction_tray_js, f"Unexpected system emoji in code: {sym}"
 for dead_fn in ["getAlbumRegions", "needsInitialTheme", "photoURL"]:
     assert dead_fn not in store_js, f"Dead code remains in store.js: {dead_fn}"
 
@@ -201,6 +216,20 @@ for bg in bg_list:
             full_p = os.path.join(ROOT_DIR, rel)
             assert os.path.isfile(full_p) and os.path.getsize(full_p) > 0, f"Missing bg asset {key_path} for {bid}"
 assert any(b["id"] == "morning" and b["cost"] == 0 for b in bg_list), "bgThemes must contain free 'morning' theme"
+
+# 便條樣式、反應選項與島嶼尺寸 SSOT 檢查
+card_styles = cat.get("cardStyles", [])
+assert len(card_styles) >= 1 and len({c["id"] for c in card_styles}) == len(card_styles), "catalog.json cardStyles must be non-empty and unique"
+assert any(c["id"] == "card1" for c in card_styles), "catalog.json cardStyles must include card1"
+reactions_list = cat.get("reactions", [])
+assert len(reactions_list) >= 1 and len({r["id"] for r in reactions_list}) == len(reactions_list), "catalog.json reactions must be non-empty and unique"
+assert any(r["id"] == "love" for r in reactions_list), "catalog.json reactions must include love"
+island_dims = sprite_cfg.get("islandDims", {})
+for sz_k in ("5", "6", "7", "8", "9"):
+    d_entry = island_dims.get(sz_k)
+    assert isinstance(d_entry, dict) and d_entry.get("w", 0) > 0 and d_entry.get("h", 0) > 0, f"Missing islandDims[{sz_k}]"
+assert "const ISLAND_DIMS =" not in app_js and "DEFAULT_TILE_WIDTH" not in app_js, "app.js must read islandDims/tileWidth from config"
+assert "const CARD_STYLES = [" not in app_js and "const REACTIONS = [" not in app_js, "app.js must read cardStyles/reactions from catalog"
 
 print("[1/4] STATIC_AND_ASSET_CONTRACTS_PASSED")
 
@@ -824,14 +853,17 @@ try:
         assert not unexpected_console_errs, f"Unexpected unit console errors: {unexpected_console_errs}"
         unit_page.close()
 
-        # 無 DOM 環境匯入 app.js 不觸發 boot()，並驗證島嶼幾何計算／零寬高防守／-0 正規化
+        # 無 DOM 環境匯入 island-stage.js 驗證島嶼幾何計算／零寬高防守／-0 正規化
         node_exe, _ = compute_driver_executable()
         node_app_proc = subprocess.run(
             [node_exe, "--input-type=module", "-"],
             input="""
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 assert.equal(typeof document, 'undefined', 'expected no-DOM environment');
-const { computeSvgViewportScale, computeIslandViewBox, clampIslandPanMetrics } = await import('./src/app.js');
+const fileCfg = JSON.parse(fs.readFileSync('./config/game-config.json', 'utf8'));
+const islandDims = fileCfg.spriteScale.islandDims;
+const { computeSvgViewportScale, computeIslandViewBox, clampIslandPanMetrics } = await import('./src/island-stage.js');
 
 assert.equal(computeSvgViewportScale(null, { width: 430, height: 450 }), 0);
 assert.equal(computeSvgViewportScale({ width: 0, height: 400 }, { width: 430, height: 450 }), 0);
@@ -839,21 +871,21 @@ assert.equal(computeSvgViewportScale({ width: 400, height: -5 }, { width: 430, h
 assert.equal(computeSvgViewportScale({ width: 400, height: 400 }, { width: 430, height: 0 }), 0);
 assert.equal(computeSvgViewportScale({ width: 215, height: 450 }, { width: 430, height: 450 }), 0.5);
 
-assert.equal(computeIslandViewBox('home', 5, null), null);
-assert.equal(computeIslandViewBox('home', 5, { svgRect: { top: 0, width: 0, height: 300 }, zoneTop: 0, zoneBottom: 300 }), null);
-assert.equal(computeIslandViewBox('full', 5, { svgRect: { top: 0, width: 400, height: 0 }, winH: 844 }), null);
-assert.throws(() => computeIslandViewBox('bad', 5, { svgRect: { top: 0, width: 400, height: 400 } }));
+assert.equal(computeIslandViewBox('home', 5, null, islandDims), null);
+assert.equal(computeIslandViewBox('home', 5, { svgRect: { top: 0, width: 0, height: 300 }, zoneTop: 0, zoneBottom: 300 }, islandDims), null);
+assert.equal(computeIslandViewBox('full', 5, { svgRect: { top: 0, width: 400, height: 0 }, winH: 844 }, islandDims), null);
+assert.throws(() => computeIslandViewBox('bad', 5, { svgRect: { top: 0, width: 400, height: 400 } }, islandDims));
 
 let prevHomeY = Infinity;
 for (const sz of [5, 6, 7, 8, 9]) {
-  const hv = computeIslandViewBox('home', sz, { svgRect: { top: 40, width: 380, height: 420 }, zoneTop: 60, zoneBottom: 380 });
+  const hv = computeIslandViewBox('home', sz, { svgRect: { top: 40, width: 380, height: 420 }, zoneTop: 60, zoneBottom: 380 }, islandDims);
   assert.equal(hv.x, -215);
   assert.equal(hv.width, 430);
   assert.equal(hv.height, 450);
   assert.ok(hv.scale > 0 && Number.isFinite(hv.y) && hv.y < prevHomeY, `home viewBox monotonic at ${sz}`);
   prevHomeY = hv.y;
 
-  const fv = computeIslandViewBox('full', sz, { svgRect: { top: 0, width: 412, height: 780 }, winH: 844, navTop: 779 });
+  const fv = computeIslandViewBox('full', sz, { svgRect: { top: 0, width: 412, height: 780 }, winH: 844, navTop: 779 }, islandDims);
   assert.equal(fv.x, -300);
   assert.equal(fv.width, 600);
   assert.equal(fv.height, 580);
@@ -861,14 +893,14 @@ for (const sz of [5, 6, 7, 8, 9]) {
 
   const zeroPan = clampIslandPanMetrics({
     containerRect: { width: 412, height: 700 }, svgRect: { width: 412, height: 700 },
-    viewBox: fv, panX: -0, panY: -0, zoom: 1, regionSize: sz
+    viewBox: fv, panX: -0, panY: -0, zoom: 1, regionSize: sz, dims: islandDims
   });
   assert.equal(Object.is(zeroPan.x, 0), true, `normalize -0 panX at ${sz}`);
   assert.equal(Object.is(zeroPan.y, 0), true, `normalize -0 panY at ${sz}`);
 
   const clamped = clampIslandPanMetrics({
     containerRect: { width: 412, height: 700 }, svgRect: { width: 412, height: 700 },
-    viewBox: fv, panX: -9999, panY: 9999, zoom: 2.5, regionSize: sz
+    viewBox: fv, panX: -9999, panY: 9999, zoom: 2.5, regionSize: sz, dims: islandDims
   });
   assert.ok(Math.abs(clamped.x) < 9999 && Math.abs(clamped.y) < 9999, `clamped pan at ${sz}`);
 }

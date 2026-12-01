@@ -1,5 +1,5 @@
 // 隨筆花園：動態天候背景主題註冊庫
-// 每款主題為自包含物件：{ sky, css?, thumbSvg, mount(scope), onScreenChange?(screen, scope) }
+// 每款主題為自包含物件：{ sky, css?, thumbSvg, mount(scope) }
 // 雙軌支援：複雜客製劇本註冊於 BG_THEMES；一般靜態圖或通用粒子效果可直接定義於 catalog.json bgThemes。
 
 // 將含濾鏡／漸層的靜態 SVG 轉為單一 Data URI，讓瀏覽器只光柵化一次並於多粒子間共用同一張 GPU 貼圖
@@ -603,15 +603,17 @@ const SNOW_PELLET_URI = svgToDataUri(`
 // ponytail: 單檔同步註冊庫適合 <=12~15 款主題；未來若超過規模或需多人並行，
 // 將本檔改為聚合 bg-themes/<id>.js 即可，BgManager 與 Theme 契約不變。
 
+const CLOUD_FLOAT_KEYFRAMES = `
+  @keyframes cloudFloatLeftToRight {
+    0% { transform: translate3d(-240px, 0, 0); }
+    100% { transform: translate3d(calc(100vw + 120px), 0, 0); }
+  }
+`;
+
 export const BG_THEMES = {
   morning: {
     sky: 'linear-gradient(180deg, #8dc5d8 0%, #b8dddc 42%, #dbeef0 75%, #f4f8f7 100%)',
-    css: `
-      @keyframes cloudFloatLeftToRight {
-        0% { transform: translate3d(-240px, 0, 0); }
-        100% { transform: translate3d(calc(100vw + 120px), 0, 0); }
-      }
-    `,
+    css: CLOUD_FLOAT_KEYFRAMES,
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
@@ -1287,12 +1289,7 @@ export const DECLARATIVE_EFFECT_CSS = {
       will-change: transform, opacity;
     }
   `,
-  cloudDrift: `
-    @keyframes cloudFloatLeftToRight {
-      0% { transform: translate3d(-240px, 0, 0); }
-      100% { transform: translate3d(450px, 0, 0); }
-    }
-  `
+  cloudDrift: CLOUD_FLOAT_KEYFRAMES
 };
 
 /**

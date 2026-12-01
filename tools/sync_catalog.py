@@ -20,6 +20,7 @@ ASSET_VER_FILES = (
     "src/app.js",
     "src/bg-manager.js",
     "src/cloud-store.js",
+    "src/island-stage.js",
     "src/store.js",
     "tests/test_verification.py",
 )
@@ -120,6 +121,22 @@ def render_catalog_block(cat):
     for idx, bg in enumerate(bg_list):
         comma = "," if idx < len(bg_list) - 1 else ""
         lines.append(f"    {{ id: {js_str(bg['id'])}, name: {js_str(bg['name'])}, cost: {int(bg['cost'])} }}{comma}")
+    lines.append("  ],")
+
+    # cardStyles
+    lines.append("  cardStyles: [")
+    cs_list = cat["cardStyles"]
+    for idx, cs in enumerate(cs_list):
+        comma = "," if idx < len(cs_list) - 1 else ""
+        lines.append(f"    {{ id: {js_str(cs['id'])}, name: {js_str(cs['name'])} }}{comma}")
+    lines.append("  ],")
+
+    # reactions
+    lines.append("  reactions: [")
+    rx_list = cat["reactions"]
+    for idx, rx in enumerate(rx_list):
+        comma = "," if idx < len(rx_list) - 1 else ""
+        lines.append(f"    {{ id: {js_str(rx['id'])}, label: {js_str(rx['label'])} }}{comma}")
     lines.append("  ]")
 
     lines.append("};")
