@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261201e"
+ASSET_VER = "20261201f"
 
 
 def load_text(name):
@@ -1337,6 +1337,27 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           };
         }""")
         assert clip_check["overflow"] and clip_check["clippedLeft"] == 0 and clip_check["clippedRight"] == 0, f"Bg selector bar clipped on desktop scroll: {clip_check}"
+
+        # 驗證開團後跳出團體迎新差異說明彈窗，且在 375px 下無水平溢位
+        e2e_page.set_viewport_size({"width": 375, "height": 812})
+        e2e_page.click("#nav-btn-group")
+        e2e_page.wait_for_selector("#btn-create-group", state="visible", timeout=3000)
+        e2e_page.click("#btn-create-group")
+        e2e_page.wait_for_selector("#btn-group-welcome-enter", state="visible", timeout=3000)
+        welcome_check = e2e_page.evaluate("""() => {
+          const box = document.getElementById('modal-box');
+          const txt = box.innerText;
+          return {
+            hasInvite: txt.includes('邀請碼：'),
+            hasGrowthPts: txt.includes('成長點'),
+            hasInfoBtn: Boolean(document.getElementById('btn-group-welcome-info')),
+            overflow: box.scrollWidth > box.clientWidth + 1
+          };
+        }""")
+        assert welcome_check["hasInvite"] and welcome_check["hasGrowthPts"] and welcome_check["hasInfoBtn"] and not welcome_check["overflow"], f"Group welcome modal check failed: {welcome_check}"
+        e2e_page.click("#btn-group-welcome-info")
+        e2e_page.wait_for_selector("#btn-leave-group", state="visible", timeout=2000)
+        e2e_page.click("#modal-close")
 
         assert not e2e_errors, f"Unexpected E2E console/page errors: {e2e_errors}"
         assert not e2e_failed_reqs, f"Failed network requests: {e2e_failed_reqs}"

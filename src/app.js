@@ -6,6 +6,7 @@ import {
   getDecorAvailability,
   hasStreakBrokenYesterday,
   isCellForbidden,
+  calcRequiredDays,
   canStorePlant,
   canPlaceStoredPlant,
   canStoreDecor,
@@ -14,18 +15,18 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261201e';
-import { DEMO_ESSAY_ID } from './store.js?v=20261201e';
-import { createGardenStore } from './cloud-store.js?v=20261201e';
-import { bgManager } from './bg-manager.js?v=20261201e';
+} from './engine.js?v=20261201f';
+import { DEMO_ESSAY_ID } from './store.js?v=20261201f';
+import { createGardenStore } from './cloud-store.js?v=20261201f';
+import { bgManager } from './bg-manager.js?v=20261201f';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261201e';
-import { createReactionTray } from './reaction-tray.js?v=20261201e';
+} from './island-stage.js?v=20261201f';
+import { createReactionTray } from './reaction-tray.js?v=20261201f';
 
-const ASSET_VER = '20261201e';
+const ASSET_VER = '20261201f';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -1351,6 +1352,12 @@ function renderModal() {
       legendary: { label: '傳說', cls: 'bg-amber-50 text-amber-900 border-amber-400' }
     }[r.seedRarity || 'common'];
 
+    const rewardReqLabel = !sp ? '' : (garden.type === 'group'
+      ? (garden.memberUids.length >= 2
+        ? `成長需求：${calcRequiredDays(sp.requiredDays, garden.memberUids.length, config)} 成長點（基礎 ${sp.requiredDays} × ${store.getGroupGrowthMultiplier(garden.memberUids.length)}）`
+        : `基礎成長需求：${sp.requiredDays}（滿 2 人種植時依人數倍率折算）`)
+      : `基礎成長需求：${sp.requiredDays} 天`);
+
     box.innerHTML = `
       <div class="text-center space-y-4 py-1">
         <div class="text-xs font-bold text-[#2b5e4e]">隨筆完成結算（${r.wordCount} 字）</div>
@@ -1362,7 +1369,7 @@ function renderModal() {
             </div>
             <div class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${rarityBadge.cls}">${rarityBadge.label}種子</div>
             <div class="text-lg font-extrabold text-[#1d4237]">${sp.name}</div>
-            <div class="text-xs text-[#786b5e]">基礎成長需求：${sp.requiredDays} 天</div>
+            <div class="text-xs text-[#786b5e]">${rewardReqLabel}</div>
             ${r.rewardType === 'seed_decomposed' ? `<div class="text-xs text-amber-700 font-semibold">（背包種子上限 30 顆已滿，自動分解為 +${r.decomposedEnergy} 能量）</div>` : ''}
           </div>` : `
           <div class="p-4 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-1">
@@ -1497,9 +1504,12 @@ function renderModal() {
     const canRescueDead = store.canRescuePlantByMakeUp(gardenId, plant);
     const plantRegion = store.getRegion(gardenId, regionId) || { id: regionId, status: regionStatus };
     const canStore = canStorePlant(plant, st, plantRegion, uid);
+    const isGroupPlant = store.getGarden(gardenId)?.type === 'group' || regionStatus === 'snapshot';
 
     const stageLabel = {
-      growing: `成長中 Lv${st.level}（已累積 ${st.progress} / ${plant.requiredDays} 天）`,
+      growing: isGroupPlant
+        ? `成長中 Lv${st.level}・已累積 ${st.progress} / ${plant.requiredDays} 成長點（團員每人有寫作 +1）`
+        : `成長中 Lv${st.level}（已累積 ${st.progress} / ${plant.requiredDays} 天）`,
       grown: st.isPerfect ? `已完美長成（全程無枯萎 Perfect・永久安全）` : `已完全長成（永久安全，不會枯萎）`,
       withering: `枯萎中（枯萎前 Lv${st.level}，今天寫隨筆即可恢復，否則明天死亡！）`,
       dead: `已乾枯死亡 Lv${st.level}（可花 ${config.clearWitheredCost} 能量清除）`
@@ -1737,8 +1747,10 @@ function renderModal() {
               }).join('')}
               ${seedEntries.map(([sid, cnt]) => {
                 const sp = store.getSpecies(sid);
+                const isGroupPicker = pickerGarden?.type === 'group';
+                const reqVal = isGroupPicker ? calcRequiredDays(sp.requiredDays, pickerGarden.memberUids.length, config) : sp.requiredDays;
                 return `<button data-plant-seed="${sid}" class="p-2.5 rounded-xl border border-[#e5dec9] bg-white hover:border-[#2b5e4e] text-left flex justify-between items-center">
-                  <span class="font-medium">${sp.name} (${sp.requiredDays}天)</span><span class="font-bold text-[#2b5e4e]">x${cnt}</span>
+                  <span class="font-medium">${sp.name} (${reqVal}${isGroupPicker ? '點' : '天'})</span><span class="font-bold text-[#2b5e4e]">x${cnt}</span>
                 </button>`;
               }).join('')}
             </div>
@@ -1947,6 +1959,11 @@ function renderModal() {
               const sp = store.getSpecies(sid);
               const decomp = config.decomposeEnergy[sp.rarity] || 2;
               const rarityZh = RARITY_ZH[sp.rarity] || sp.rarity.toUpperCase();
+              const reqText = isGroupGarden
+                ? (isSoloActive
+                  ? `基礎 ${sp.requiredDays}（滿 2 人折算）`
+                  : `需 ${calcRequiredDays(sp.requiredDays, garden.memberUids.length, config)} 點（${sp.requiredDays}×${store.getGroupGrowthMultiplier(garden.memberUids.length)}）`)
+                : `需求 ${sp.requiredDays} 天`;
               return `
                 <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2 flex-1 min-w-0">
@@ -1955,7 +1972,7 @@ function renderModal() {
                     </div>
                     <div class="flex-1 min-w-0">
                       <div class="font-bold text-[#1d4237] truncate">${sp.name} x${cnt}</div>
-                      <div class="text-[#786b5e] whitespace-nowrap">${rarityZh} ・ 需求 ${sp.requiredDays} 天</div>
+                      <div class="text-[#786b5e] whitespace-nowrap">${rarityZh} ・ ${reqText}</div>
                     </div>
                   </div>
                   <div class="flex gap-1.5 shrink-0">
@@ -2400,7 +2417,7 @@ function renderModal() {
             <span class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('users', 'w-4 h-4')}<span>小圈子多人共同經營</span></span>
             <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
           </div>
-          <p class="text-[#5c5046] leading-relaxed">開團或加入時，你目前的個人區域會自動封存至相簿，並切換為 6×6 的多人共用花園（每日種子名額依團員數 1～3 人 3 顆、4 人 4 顆、5 人 5 顆，每位成員每天寫作各貢獻 +1 成長天數；團內需達 2 人以上才開放建設）。</p>
+          <p class="text-[#5c5046] leading-relaxed">開團或加入時，你目前的個人區域會自動封存至相簿，並切換為 6×6 的多人共用花園（團員每人有寫作各貢獻 +1 成長點，需滿 2 人開放建設；詳細差異將於入團後說明）。</p>
 
           <div class="p-3.5 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-2.5">
             <div class="font-bold text-[#1d4237]">建立新的多人花園</div>
@@ -2431,6 +2448,10 @@ function renderModal() {
             const { inviteCode } = await store.createGroupGarden(name, th);
             resetViewingRegion();
             syncMonthTransition();
+            if (ui.activeModal !== 'theme_picker') {
+              ui.activeModal = 'group_welcome';
+              ui.modalData = { isCreator: true, inviteCode };
+            }
             showToast(`已建立多人花園！邀請碼：${inviteCode}`);
             renderApp();
           });
@@ -2443,6 +2464,10 @@ function renderModal() {
           await store.joinGroupByCode(code);
           resetViewingRegion();
           syncMonthTransition();
+          if (ui.activeModal !== 'theme_picker') {
+            ui.activeModal = 'group_welcome';
+            ui.modalData = { isCreator: false, inviteCode: '' };
+          }
           showToast('成功加入多人花園！');
           renderApp();
         });
@@ -2592,6 +2617,74 @@ function renderModal() {
         };
       }
     }
+    return;
+  }
+
+  // 11b. 開團／入團後的團體迎新差異說明
+  if (ui.activeModal === 'group_welcome') {
+    const inviteCode = ui.modalData?.inviteCode || garden?.inviteCode || '';
+    const showInvite = Boolean(ui.modalData?.isCreator && inviteCode);
+    const diffCards = [
+      [
+        '1. 成長點、擴地需求與人數門檻',
+        '團體島由 6×6 起跳（個人島 5×5），需滿 2 人才開放種植、佈置與擴地（僅 1 人時可先寫隨筆存種子）。植物成長需求與擴地所需能量都會隨團員人數上升；植物改以「成長點」計算，團員每人有寫作各 +1 點（種下後需求點數即固定，不隨退團重算）。全團只要任 1 人有寫作，團體植物就不會枯萎，比個人島更不容易斷簽枯死。'
+      ],
+      [
+        '2. 每日種子名額與專屬種子袋',
+        '全團共用每日種子名額（人數越多上限越高，最多 5 顆），抽得種子存於本團限定種子袋。原本的個人種子會妥善保留不動；但退團時，本團尚未種下的種子與背包中未擺回的本團植物將會清空。'
+      ],
+      [
+        '3. 隨筆隱私與原本的個人島',
+        '團體寫作預設公開給團員閱讀；若勾選「私密隨筆」則僅自己可見，仍照常領種子並貢獻 +1 成長點。原本的個人島會自動封存至相簿，裡頭尚未長成的個人植物仍會隨你每日寫作繼續長大。'
+      ],
+      [
+        '4. 換月投票與退團快照',
+        '個人島跨月自選主題；團體島改於每月最後 3 天由團員共同投票決定下月主題。退團時會把當下團體島凍結成唯讀快照留存於個人相簿（且退團當日內不可再自建新團）。'
+      ]
+    ];
+
+    box.innerHTML = `
+      <div class="space-y-3 text-xs max-h-[80vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('users', 'w-4 h-4 shrink-0')}<span class="truncate">歡迎來到「${escapeHtml(garden?.name || '團體共用花園')}」</span></div>
+            <div class="text-[11px] text-[#786b5e] mt-0.5">團體島與個人島的 4 個主要差異</div>
+          </div>
+          <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1 shrink-0 whitespace-nowrap">關閉</button>
+        </div>
+
+        ${showInvite ? `
+          <div class="p-2.5 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] flex items-center justify-between gap-2">
+            <span>邀請碼：<strong class="text-sm tracking-wider text-[#1d4237]">${escapeHtml(inviteCode)}</strong></span>
+            <span class="text-[11px] text-[#5c5046] truncate">傳給朋友即可一起經營</span>
+          </div>
+        ` : ''}
+
+        <div class="space-y-2">
+          ${diffCards.map(([title, desc]) => `
+            <div class="p-3 rounded-2xl bg-white border border-[#e5dec9] space-y-1">
+              <div class="font-bold text-[#1d4237]">${title}</div>
+              <p class="text-[#5c5046] leading-relaxed">${desc}</p>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" id="btn-group-welcome-info" class="flex-1 py-2.5 px-3 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">查看團體資訊</button>
+          <button type="button" id="btn-group-welcome-enter" class="flex-1 py-2.5 px-3 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold whitespace-nowrap">直接進入島嶼</button>
+        </div>
+      </div>`;
+
+    document.getElementById('btn-group-welcome-info').onclick = () => {
+      ui.activeModal = 'group';
+      ui.modalData = null;
+      renderModal();
+    };
+    document.getElementById('btn-group-welcome-enter').onclick = () => {
+      ui.activeModal = null;
+      ui.modalData = null;
+      renderModal();
+    };
     return;
   }
 

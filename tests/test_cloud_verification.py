@@ -3061,9 +3061,12 @@ def verify_m3(sheet_id: str, gas_url: str) -> None:
             page1.wait_for_selector("#btn-create-group", state="visible", timeout=5000)
             page1.fill("#inp-group-name", "雙裝置協作測試團")
             page1.click("#btn-create-group")
-            page1.wait_for_selector("text=邀請碼：", timeout=20000)
-            assert page1.locator("#btn-sim-teammate").count() == 0, "TC-E06 #btn-sim-teammate must be hidden in cloud mode"
+            page1.wait_for_selector("#btn-group-welcome-info", state="visible", timeout=20000)
+            page1.wait_for_selector("text=邀請碼：", timeout=5000)
             inv_code = page1.locator("#modal-box strong").first.inner_text().strip()
+            page1.click("#btn-group-welcome-info")
+            page1.wait_for_selector("text=成員今日狀態", timeout=5000)
+            assert page1.locator("#btn-sim-teammate").count() == 0, "TC-E06 #btn-sim-teammate must be hidden in cloud mode"
             page1.click("#modal-close")
             page1.click("#btn-back-home")
 
@@ -3078,7 +3081,9 @@ def verify_m3(sheet_id: str, gas_url: str) -> None:
             page3.click("#nav-btn-group")
             page3.fill("#inp-invite-code", inv_code)
             page3.click("#btn-join-group")
-            page3.wait_for_selector("text=成員今日狀態", timeout=20000)
+            page3.wait_for_selector("#btn-group-welcome-info", state="visible", timeout=20000)
+            page3.click("#btn-group-welcome-info")
+            page3.wait_for_selector("text=成員今日狀態", timeout=5000)
             page3.click("#modal-close")
             page3.click("#btn-back-home")
 
