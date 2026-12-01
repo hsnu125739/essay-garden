@@ -15,18 +15,18 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261202c';
-import { DEMO_ESSAY_ID } from './store.js?v=20261202c';
-import { createGardenStore } from './cloud-store.js?v=20261202c';
-import { bgManager } from './bg-manager.js?v=20261202c';
+} from './engine.js?v=20261202d';
+import { DEMO_ESSAY_ID } from './store.js?v=20261202d';
+import { createGardenStore } from './cloud-store.js?v=20261202d';
+import { bgManager } from './bg-manager.js?v=20261202d';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261202c';
-import { createReactionTray } from './reaction-tray.js?v=20261202c';
+} from './island-stage.js?v=20261202d';
+import { createReactionTray } from './reaction-tray.js?v=20261202d';
 
-const ASSET_VER = '20261202c';
+const ASSET_VER = '20261202d';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -35,6 +35,17 @@ const RARITY_ZH = {
   epic: '史詩',
   legendary: '傳說'
 };
+
+const RARITY_STYLE = {
+  common: { dot: '#8aa38c', badge: 'bg-[#eef4ee] text-[#456649] border-[#cfe0d0]', card: 'border-[#e5dec9] bg-white' },
+  rare: { dot: '#5d9ec4', badge: 'bg-[#ebf4fa] text-[#2f6b8e] border-[#c8e1f0]', card: 'border-[#d2e4f0] bg-white' },
+  epic: { dot: '#8d75c9', badge: 'bg-[#f3eefc] text-[#5e439c] border-[#dbd0f5]', card: 'border-[#d6c9f2] bg-white shadow-[0_2px_10px_-3px_rgba(141,117,201,0.2)]' },
+  legendary: { dot: '#d9982b', badge: 'bg-[#fdf6e2] text-[#9a6312] border-[#f0db9c]', card: 'border-[#ebd18a] bg-gradient-to-b from-[#fffef8] to-[#fdf6e5] shadow-[0_4px_14px_-4px_rgba(217,152,43,0.26)]' }
+};
+
+function renderEmptySlotHtml(iconName, text) {
+  return `<div class="py-3.5 px-3 rounded-2xl bg-[#f6f0e4]/75 border border-[#e8dfc9] flex items-center justify-center gap-2 text-[#786b5e]"><span class="w-7 h-7 rounded-xl bg-white/85 border border-[#e5dec9] flex items-center justify-center shrink-0">${icon(iconName, 'w-3.5 h-3.5')}</span><span class="text-xs font-medium">${text}</span></div>`;
+}
 
 let CARD_STYLES = [];
 let CARD_STYLE_MAP = {};
@@ -2032,11 +2043,12 @@ function renderModal() {
             </div>` : ''}
 
           <div class="space-y-1.5">
-            ${seedEntries.length === 0 ? `<div class="text-center py-3 rounded-2xl bg-[#f6f0e4]/70 text-[#786b5e]">目前沒有${isGroupGarden ? '本團' : '一般'}種子</div>` : ''}
+            ${seedEntries.length === 0 ? renderEmptySlotHtml('pouch', `目前沒有${isGroupGarden ? '本團' : '一般'}種子`) : ''}
             ${seedEntries.map(([sid, cnt]) => {
               const sp = store.getSpecies(sid);
               const decomp = config.decomposeEnergy[sp.rarity] || 2;
               const rarityZh = RARITY_ZH[sp.rarity] || sp.rarity.toUpperCase();
+              const rStyle = RARITY_STYLE[sp.rarity] || RARITY_STYLE.common;
               const reqText = isGroupGarden
                 ? (isSoloActive
                   ? `基礎 ${sp.requiredDays}（滿 2 人折算）`
@@ -2050,14 +2062,17 @@ function renderModal() {
                     </div>
                     <div class="flex-1 min-w-0">
                       <div class="font-bold text-[#1d4237] truncate">${sp.name} x${cnt}</div>
-                      <div class="text-[#786b5e] whitespace-nowrap">${rarityZh} ・ ${reqText}</div>
+                      <div class="text-[#786b5e] flex items-center gap-1 whitespace-nowrap">
+                        <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${rStyle.dot}" aria-hidden="true"></span>
+                        <span>${rarityZh} ・ ${reqText}</span>
+                      </div>
                     </div>
                   </div>
                   <div class="flex gap-1.5 shrink-0">
-                    <button data-bag-decomp="${sid}" class="px-2.5 py-1.5 rounded-xl bg-[#f6f0e4] text-[#5c5046] font-semibold whitespace-nowrap shrink-0">分解 (+${decomp})</button>
+                    <button data-bag-decomp="${sid}" class="px-2 py-1.5 rounded-xl bg-white border border-[#ddd2bc] text-[#6d5f52] font-semibold hover:bg-[#f6f0e4] transition whitespace-nowrap shrink-0">分解 (+${decomp})</button>
                     ${isSoloActive
                       ? `<button type="button" disabled class="px-2.5 py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed whitespace-nowrap shrink-0">滿 2 人可種</button>`
-                      : `<button data-bag-plant="${sid}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold whitespace-nowrap shrink-0">種下</button>`}
+                      : `<button data-bag-plant="${sid}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold shadow-sm hover:bg-[#1d4237] transition whitespace-nowrap shrink-0">種下</button>`}
                   </div>
                 </div>`;
             }).join('')}
@@ -2076,7 +2091,7 @@ function renderModal() {
           </div>
           <p class="text-[11px] text-[#786b5e]">僅已完全長成的植物可收回；限擺回原本所屬月份的同一座島嶼，不可跨島。</p>
           <div class="space-y-1.5">
-            ${storedPlantGroups.length === 0 ? `<div class="text-center py-3 rounded-2xl bg-[#f6f0e4]/70 text-[#786b5e]">目前沒有收回的植物</div>` : ''}
+            ${storedPlantGroups.length === 0 ? renderEmptySlotHtml('sprout', '目前沒有收回的植物') : ''}
             ${storedPlantGroups.map(g => {
               const sample = g.sample;
               const sp = g.species;
@@ -2114,7 +2129,7 @@ function renderModal() {
           </div>
           <p class="text-[11px] text-[#786b5e]">僅當月活動島嶼的裝飾可收回；可擺放至任一符合主題／尺寸的非快照島嶼（擺放至非當月島嶼後無法收回）。</p>
           <div class="space-y-1.5">
-            ${storedDecorEntries.length === 0 ? `<div class="text-center py-3 rounded-2xl bg-[#f6f0e4]/70 text-[#786b5e]">目前沒有收回的裝飾品</div>` : ''}
+            ${storedDecorEntries.length === 0 ? renderEmptySlotHtml('shop', '目前沒有收回的裝飾品') : ''}
             ${storedDecorEntries.map(({ item, cnt }) => {
               const spec = getDecorSpriteSpec(item.id);
               const isSnap = viewRegion?.status === 'snapshot';
@@ -2404,27 +2419,65 @@ function renderModal() {
   // 9. 圖鑑
   if (ui.activeModal === 'dex') {
     const collectedCount = Object.keys(user.dex || {}).length;
+    const totalSpecies = catalog.species.length;
+    const dexPct = totalSpecies > 0 ? Math.round((collectedCount / totalSpecies) * 100) : 0;
+    const filterTabs = [
+      { id: 'all', label: '全部' },
+      ...Object.entries(RARITY_ZH).map(([id, label]) => ({ id, label }))
+    ];
     box.innerHTML = `
       <div class="space-y-3 text-xs max-h-[80vh] overflow-y-auto">
         <div class="flex items-center justify-between">
-          <span class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('book', 'w-4 h-4')}<span>植物圖鑑 (${collectedCount} / ${catalog.species.length})</span></span>
+          <span class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('book', 'w-4 h-4')}<span>植物圖鑑 (${collectedCount} / ${totalSpecies})</span></span>
           <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
+        </div>
+
+        <div class="p-2.5 rounded-2xl bg-[#f6f0e4]/85 border border-[#e5dec9] space-y-2">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-semibold text-[#5c5046]">圖鑑收集進度</span>
+            <span class="font-bold text-[#1d4237] tabular-nums">${dexPct}%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[#e6ddca] overflow-hidden">
+            <div class="h-full rounded-full transition-all" style="width:${dexPct}%;background:linear-gradient(90deg,#88bfa0 0%,#2b5e4e 100%);"></div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+            ${filterTabs.map((t, i) => `
+              <button type="button" data-dex-filter="${t.id}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${i === 0 ? 'bg-[#2b5e4e] text-[#fffdf8] border-[#2b5e4e]' : 'bg-white text-[#5c5046] border-[#e2d6be] hover:bg-[#faf5ea]'}">${t.label}</button>
+            `).join('')}
+          </div>
         </div>
 
         <div class="grid grid-cols-3 gap-2">
           ${catalog.species.map(sp => {
             const unlocked = Boolean(user.dex[sp.id]);
+            const rarityZh = RARITY_ZH[sp.rarity] || sp.rarity;
+            const rStyle = RARITY_STYLE[sp.rarity] || RARITY_STYLE.common;
+            const cardCls = unlocked ? rStyle.card : 'border-[#e5dec9] bg-[#f6f0e4]/60 opacity-65';
+            const badgeCls = unlocked ? rStyle.badge : 'bg-[#ece5d5] text-[#786b5e] border-[#dcd3be]';
             return `
-              <div class="p-2.5 rounded-2xl border ${unlocked ? 'border-[#e5dec9] bg-white' : 'border-[#e5dec9] bg-[#f6f0e4]/60 opacity-65'} text-center space-y-1">
-                <div class="w-16 h-16 mx-auto rounded-xl img-skeleton flex items-center justify-center ${unlocked ? '' : 'brightness-0 opacity-25'}">
+              <div data-dex-card data-dex-rarity="${sp.rarity}" class="p-2.5 rounded-2xl border ${cardCls} text-center space-y-1.5">
+                <div class="w-14 h-14 mx-auto rounded-xl img-skeleton flex items-center justify-center ${unlocked ? '' : 'brightness-0 opacity-20'}">
                   ${renderPlantPreviewHTML(sp, null, { clearSkeleton: true })}
                 </div>
                 <div class="font-bold text-[#1d4237] truncate">${unlocked ? sp.name : '？？？'}</div>
-                <div class="text-[#786b5e]">${sp.rarity.toUpperCase()}</div>
+                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}">${rarityZh}</span>
               </div>`;
           }).join('')}
         </div>
       </div>`;
+
+    box.querySelectorAll('[data-dex-filter]').forEach(btn => {
+      btn.onclick = () => {
+        const fid = btn.dataset.dexFilter;
+        box.querySelectorAll('[data-dex-filter]').forEach(b => {
+          const active = b.dataset.dexFilter === fid;
+          b.className = `px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${active ? 'bg-[#2b5e4e] text-[#fffdf8] border-[#2b5e4e]' : 'bg-white text-[#5c5046] border-[#e2d6be] hover:bg-[#faf5ea]'}`;
+        });
+        box.querySelectorAll('[data-dex-card]').forEach(card => {
+          card.classList.toggle('hidden', fid !== 'all' && card.dataset.dexRarity !== fid);
+        });
+      };
+    });
     return;
   }
 
@@ -2489,6 +2542,8 @@ function renderModal() {
 
     if (garden.type === 'personal') {
       const canCreateToday = canCreateGroupToday(user, todayKey);
+      const groupThemeList = Object.values(catalog.themes);
+      const defaultGroupTheme = groupThemeList[0]?.id || 'flowerbed';
       box.innerHTML = `
         <div class="space-y-4 text-xs">
           <div class="flex items-center justify-between">
@@ -2500,9 +2555,18 @@ function renderModal() {
           <div class="p-3.5 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-2.5">
             <div class="font-bold text-[#1d4237]">建立新的多人花園</div>
             <input id="inp-group-name" type="text" placeholder="輸入小圈子名稱（例：晨光共筆團）" class="w-full rounded-xl border border-[#e5dec9] bg-white p-2 text-xs"/>
-            <select id="sel-group-theme" class="w-full rounded-xl border border-[#e5dec9] bg-white p-2 text-xs">
-              ${Object.values(catalog.themes).map(t => `<option value="${t.id}">${t.name}</option>`).join('')}
-            </select>
+            <input type="hidden" id="sel-group-theme" value="${defaultGroupTheme}"/>
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-semibold text-[#5c5046]">選擇初始共同島嶼主題</div>
+              <div class="grid grid-cols-3 gap-2">
+                ${groupThemeList.map((t, idx) => `
+                  <button type="button" data-pick-group-theme="${t.id}" aria-pressed="${idx === 0}" class="p-2 rounded-2xl border text-center space-y-1 transition ${idx === 0 ? 'border-[#2b5e4e] bg-white ring-2 ring-[#2b5e4e]/25 font-extrabold text-[#1d4237]' : 'border-[#e5dec9] bg-white/75 text-[#5c5046] hover:bg-white'}">
+                    <img src="./assets/islands/${t.id}_5x5.webp?v=${ASSET_VER}" decoding="async" class="w-12 h-12 mx-auto object-contain"/>
+                    <div class="text-[11px] truncate">${t.name}</div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
             ${canCreateToday
               ? `<button id="btn-create-group" class="w-full py-2.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold">封存個人區並開團</button>`
               : `<button type="button" id="btn-create-group" disabled class="w-full py-2.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed">今日曾退團，明日凌晨 ${config.dayBoundaryHour}:00 後可再建新團</button>`}
@@ -2516,6 +2580,19 @@ function renderModal() {
             </div>
           </div>
         </div>`;
+
+      const selThemeHidden = document.getElementById('sel-group-theme');
+      box.querySelectorAll('[data-pick-group-theme]').forEach(btn => {
+        btn.onclick = () => {
+          const picked = btn.dataset.pickGroupTheme;
+          if (selThemeHidden) selThemeHidden.value = picked;
+          box.querySelectorAll('[data-pick-group-theme]').forEach(b => {
+            const act = b.dataset.pickGroupTheme === picked;
+            b.setAttribute('aria-pressed', act ? 'true' : 'false');
+            b.className = `p-2 rounded-2xl border text-center space-y-1 transition ${act ? 'border-[#2b5e4e] bg-white ring-2 ring-[#2b5e4e]/25 font-extrabold text-[#1d4237]' : 'border-[#e5dec9] bg-white/75 text-[#5c5046] hover:bg-white'}`;
+          });
+        };
+      });
 
       const createGrpBtn = document.getElementById('btn-create-group');
       if (createGrpBtn && canCreateToday) {
