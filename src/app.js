@@ -15,18 +15,18 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261202b';
-import { DEMO_ESSAY_ID } from './store.js?v=20261202b';
-import { createGardenStore } from './cloud-store.js?v=20261202b';
-import { bgManager } from './bg-manager.js?v=20261202b';
+} from './engine.js?v=20261202c';
+import { DEMO_ESSAY_ID } from './store.js?v=20261202c';
+import { createGardenStore } from './cloud-store.js?v=20261202c';
+import { bgManager } from './bg-manager.js?v=20261202c';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261202b';
-import { createReactionTray } from './reaction-tray.js?v=20261202b';
+} from './island-stage.js?v=20261202c';
+import { createReactionTray } from './reaction-tray.js?v=20261202c';
 
-const ASSET_VER = '20261202b';
+const ASSET_VER = '20261202c';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -675,15 +675,16 @@ function renderScreen() {
     homeEssays.forEach(e => renderedEssayMap.set(e.id, e));
 
     const tailBtnHtml = `
-      <button type="button" id="btn-all-essays-tail" data-all-essays-tail="1" class="shrink-0 w-[34%] h-[clamp(196px,31vh,264px)] sky-card rounded-2xl border-dashed border-[#2b5e4e]/45 px-2.5 flex flex-col items-center justify-center gap-2 text-center hover:bg-[#fffdf8]/95 cursor-pointer">
+      <button type="button" id="btn-all-essays-tail" data-all-essays-tail="1" class="relative overflow-hidden shrink-0 w-[34%] h-[clamp(196px,31vh,264px)] rounded-2xl bg-gradient-to-b from-[#fffdf9] to-[#f4ead7] border border-[#ddd0b7] shadow-[0_8px_20px_-6px_rgba(45,34,24,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] px-2.5 flex flex-col items-center justify-center gap-2 text-center hover:brightness-[1.01] transition cursor-pointer">
+        <span class="pointer-events-none absolute -top-0.5 right-3 w-3 h-5 rounded-b-sm bg-[#2b5e4e]/85 shadow-sm" aria-hidden="true"></span>
         <span data-tail-arrow class="w-9 h-9 rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
         <span data-tail-label class="text-xs font-bold text-[#1d4237] leading-snug">向左滑動<br/>查看全部</span>
-        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#f6f0e4] text-[#5c5046] border border-[#e5dec9]">共 ${allEssays.length} 則</span>
+        <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#fffdf8]/85 text-[#5c5046] border border-[#e2d6be] tabular-nums">共 ${allEssays.length} 則</span>
       </button>`;
     let cardsHtml = '';
     if (allEssays.length === 0) {
       cardsHtml = `
-        <button type="button" data-empty-write="1" class="flex-1 min-w-[60%] h-[clamp(196px,31vh,264px)] rounded-2xl sky-card border-dashed border-[#628b78]/50 px-4 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[#fffdf8]/95 transition">
+        <button type="button" data-empty-write="1" class="flex-1 min-w-[60%] h-[clamp(196px,31vh,264px)] rounded-2xl sky-card border border-[#d6c9ae] px-4 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[#fffdf8]/95 transition">
           ${icon('sprout', 'w-5 h-5 text-[#2b5e4e]')}
           <span class="text-xs font-bold text-[#1d4237]">還沒有隨筆紀錄</span>
           <span class="text-xs text-[#786b5e]">點擊上方輸入框寫下今天的第一篇隨筆吧</span>
@@ -810,7 +811,36 @@ function renderScreen() {
     const prevScroll = listEl.scrollTop;
 
     if (dayGroups.length === 0) {
-      listEl.innerHTML = `<div class="py-16 flex justify-center"><span class="sky-pill rounded-full px-4 py-1.5 text-xs font-bold text-[#1d4237]">本月沒有隨筆紀錄</span></div>`;
+      const isCurrentMonth = activeMonth === todayKey.slice(0, 7);
+      listEl.innerHTML = isCurrentMonth ? `
+        <div class="py-12 px-2 flex justify-center">
+          <div class="w-full cozy-card rounded-3xl p-6 text-center space-y-3">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-[#2b5e4e]/10 text-[#2b5e4e] flex items-center justify-center">
+              ${icon('quill', 'w-6 h-6')}
+            </div>
+            <div class="space-y-1">
+              <div class="font-bold text-sm text-[#1d4237]">本月尚未留下隨筆紀錄</div>
+              <p class="text-xs text-[#786b5e] leading-relaxed">寫下今天的小故事或生活微光，收集種子陪伴花園成長吧</p>
+            </div>
+            <button type="button" id="btn-essays-empty-write" class="px-4 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm hover:bg-[#1d4237] transition">
+              ${icon('quill', 'w-3.5 h-3.5')}
+              <span>寫下本月第一則隨筆</span>
+            </button>
+          </div>
+        </div>` : `
+        <div class="py-12 px-2 flex justify-center">
+          <div class="w-full sky-card rounded-3xl p-6 text-center space-y-2.5">
+            <div class="w-11 h-11 mx-auto rounded-2xl bg-[#f6f0e4] text-[#786b5e] flex items-center justify-center border border-[#e5dec9]">
+              ${icon('book', 'w-5 h-5')}
+            </div>
+            <div class="space-y-1">
+              <div class="font-bold text-sm text-[#1d4237]">這個月份沒有隨筆紀錄</div>
+              <p class="text-xs text-[#786b5e]">這段時光保留在記憶裡，可切換其他月份翻閱回顧</p>
+            </div>
+          </div>
+        </div>`;
+      const writeFirstBtn = document.getElementById('btn-essays-empty-write');
+      if (writeFirstBtn) writeFirstBtn.onclick = () => openEditorModal();
     } else {
       const shouldFly = animMode === 'enter' || animMode === 'month';
       listEl.innerHTML = dayGroups.map(([dayKey, items], rowIdx) => {
@@ -1261,8 +1291,22 @@ function renderModal() {
           ` : (isSeedCapReached ? `
             <div class="text-[#786b5e]">今日 ${dailyCap} 顆種子名額已滿，本篇每 ${config.overflowWordsPerEnergy} 字轉換為 1 能量（單篇上限 +${config.maxOverflowEnergyPerEssay ?? 10}，仍可推進連簽與植物成長）</div>
           ` : `
-            <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-[#e5dec9]" id="prob-bar"></div>
-            <div class="grid grid-cols-4 gap-1 text-center text-[#5c5046]" id="prob-labels"></div>
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span id="inspiration-stage-label" class="font-semibold text-[#2b5e4e]"></span>
+                <button type="button" id="btn-toggle-prob-detail" aria-expanded="false" class="text-[11px] font-semibold text-[#628b78] hover:text-[#1d4237] transition inline-flex items-center gap-0.5">
+                  <span>機率詳情</span>
+                  <span data-prob-caret>▾</span>
+                </button>
+              </div>
+              <div class="w-full h-2 rounded-full overflow-hidden bg-[#e7decb]">
+                <div id="inspiration-bar-fill" class="h-full rounded-full transition-all duration-300" style="width:0%; background:linear-gradient(90deg, #9ec5ab 0%, #4b8f74 62%, #d49b42 100%);"></div>
+              </div>
+              <div id="prob-detail-panel" class="hidden pt-2 mt-1 border-t border-[#e5dec9]/80 space-y-1.5">
+                <div class="w-full h-2 rounded-full overflow-hidden flex bg-[#e5dec9]" id="prob-bar"></div>
+                <div class="grid grid-cols-4 gap-1 text-center text-[11px] text-[#5c5046] tabular-nums" id="prob-labels"></div>
+              </div>
+            </div>
           `)}
         </div>
 
@@ -1280,6 +1324,18 @@ function renderModal() {
       selectedCardId = id;
       store.setPreferredCardStyle(id);
     });
+
+    const toggleProbBtn = document.getElementById('btn-toggle-prob-detail');
+    const probDetailPanel = document.getElementById('prob-detail-panel');
+    if (toggleProbBtn && probDetailPanel) {
+      toggleProbBtn.onclick = () => {
+        const willShow = probDetailPanel.classList.contains('hidden');
+        probDetailPanel.classList.toggle('hidden', !willShow);
+        toggleProbBtn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+        const caret = toggleProbBtn.querySelector('[data-prob-caret]');
+        if (caret) caret.textContent = willShow ? '▴' : '▾';
+      };
+    }
 
     const input = document.getElementById('essay-input');
     const updateWordStats = () => {
@@ -1299,17 +1355,28 @@ function renderModal() {
       document.getElementById('live-word-count').textContent = w < config.minWords
         ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
         : `目前字數：${w} 字（可獲得種子！）`;
+
+      const capEnd = config.rarityFormula.offset + config.rarityFormula.cap;
+      const pct = w < config.minWords
+        ? Math.max(4, (w / Math.max(1, config.minWords)) * 18)
+        : 18 + Math.min(1, Math.max(0, w - config.rarityFormula.offset) / Math.max(1, config.rarityFormula.cap)) * 82;
+      const stageLabel = w < config.minWords
+        ? '靈感醞釀中（達 10 字即可發芽）'
+        : (w < 30 ? '微光靈感・初綻花苞' : (w < 60 ? '暖風滋養・稀有花影晃動' : (w < capEnd ? '繁花綻放・史詩氣息濃厚' : '奇蹟滿盈・靈感飽滿')));
+      document.getElementById('inspiration-stage-label').textContent = stageLabel;
+      document.getElementById('inspiration-bar-fill').style.width = `${pct.toFixed(1)}%`;
+
       const probs = getRarityProbabilities(Math.max(w, config.minWords), config);
       document.getElementById('prob-bar').innerHTML = `
-        <div class="bg-stone-400 h-full transition-all" style="width:${probs.common.toFixed(1)}%"></div>
-        <div class="bg-sky-500 h-full transition-all" style="width:${probs.rare.toFixed(1)}%"></div>
-        <div class="bg-purple-500 h-full transition-all" style="width:${probs.epic.toFixed(1)}%"></div>
-        <div class="bg-amber-400 h-full transition-all" style="width:${probs.legendary.toFixed(1)}%"></div>`;
+        <div class="h-full transition-all" style="background:#aba398;width:${probs.common.toFixed(1)}%"></div>
+        <div class="h-full transition-all" style="background:#6ba2c2;width:${probs.rare.toFixed(1)}%"></div>
+        <div class="h-full transition-all" style="background:#9d88c9;width:${probs.epic.toFixed(1)}%"></div>
+        <div class="h-full transition-all" style="background:#dfb056;width:${probs.legendary.toFixed(1)}%"></div>`;
       document.getElementById('prob-labels').innerHTML = `
-        <span>普通 ${probs.common.toFixed(1)}%</span>
-        <span class="text-sky-700 font-semibold">稀有 ${probs.rare.toFixed(1)}%</span>
-        <span class="text-purple-700 font-semibold">史詩 ${probs.epic.toFixed(1)}%</span>
-        <span class="text-amber-700 font-bold">傳說 ${probs.legendary.toFixed(1)}%</span>`;
+        <span class="text-[#6b6257]">普通 ${probs.common.toFixed(1)}%</span>
+        <span class="text-[#3f7291] font-semibold">稀有 ${probs.rare.toFixed(1)}%</span>
+        <span class="text-[#6b5399] font-semibold">史詩 ${probs.epic.toFixed(1)}%</span>
+        <span class="text-[#a36e1c] font-bold">傳說 ${probs.legendary.toFixed(1)}%</span>`;
     };
     input.addEventListener('input', updateWordStats);
     updateWordStats();
