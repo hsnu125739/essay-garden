@@ -615,13 +615,28 @@ export const BG_THEMES = {
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
-          <linearGradient id="tGradMorning" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#8dc5d8"/><stop offset="100%" stop-color="#f4f8f7"/>
+          <linearGradient id="tGradMorningSky" x1="0" y1="0" x2="0.1" y2="1">
+            <stop offset="0%" stop-color="#57b2d4"/><stop offset="56%" stop-color="#a6dde6"/><stop offset="100%" stop-color="#edf7f6"/>
+          </linearGradient>
+          <radialGradient id="tMorningSunGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.95"/>
+            <stop offset="48%" stop-color="#fde047" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="tMorningSun" x1="0.15" y1="0.1" x2="0.9" y2="0.9">
+            <stop offset="0%" stop-color="#fffbeb"/><stop offset="45%" stop-color="#fde047"/><stop offset="100%" stop-color="#f59e0b"/>
+          </linearGradient>
+          <linearGradient id="tMorningCloud" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff"/><stop offset="72%" stop-color="#f7fbfc"/><stop offset="100%" stop-color="#cde5ed"/>
           </linearGradient>
         </defs>
-        <rect width="40" height="40" fill="url(#tGradMorning)"/>
-        <circle cx="31" cy="9" r="6" fill="#fde047" opacity="0.9"/>
-        <path d="M 10 28 C 6 28 4 24 6 20 C 5 15 11 11 16 12 C 20 6 28 8 30 14 C 35 15 36 21 33 25 C 31 28 27 28 25 28 Z" fill="#ffffff" opacity="0.95"/>
+        <rect width="40" height="40" fill="url(#tGradMorningSky)"/>
+        <path d="M3.5 13h9a2.1 2.1 0 0 0 .2-4.1 3 3 0 0 0-5.7-.9 2.3 2.3 0 0 0-3.5 5Z" fill="#ffffff" opacity="0.52"/>
+        <circle cx="28.5" cy="11.5" r="12.5" fill="url(#tMorningSunGlow)"/>
+        <circle cx="28.5" cy="11.5" r="5.5" fill="url(#tMorningSun)"/>
+        <path d="M9.5 31.8h20a4.6 4.6 0 0 0 .4-9.15 6.4 6.4 0 0 0-12.1-3.15 5.2 5.2 0 0 0-8.5 3.9 4.25 4.25 0 0 0 .2 8.4Z" fill="#4f99b8" opacity="0.22"/>
+        <path d="M9.5 30.8h20a4.6 4.6 0 0 0 .4-9.15 6.4 6.4 0 0 0-12.1-3.15 5.2 5.2 0 0 0-8.5 3.9 4.25 4.25 0 0 0 .2 8.4Z" fill="url(#tMorningCloud)"/>
+        <path d="M21 17.3a5.8 5.8 0 0 1 6.7 3.8" fill="none" stroke="#fffbeb" stroke-width="0.9" stroke-linecap="round" opacity="0.95"/>
       </svg>`,
     mount(scope) {
       mountCloudDrift(scope, { cloudUri: MORNING_CLOUD_URI, baseW: 320, baseH: 180, pad: 24 });
@@ -653,14 +668,31 @@ export const BG_THEMES = {
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
-          <linearGradient id="tGradSunset" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#3e3268"/><stop offset="60%" stop-color="#c4645c"/><stop offset="100%" stop-color="#f2b87e"/>
+          <linearGradient id="tGradSunsetSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1b1742"/><stop offset="42%" stop-color="#763f68"/><stop offset="76%" stop-color="#d46858"/><stop offset="100%" stop-color="#f7c482"/>
+          </linearGradient>
+          <radialGradient id="tSunsetHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.95"/>
+            <stop offset="38%" stop-color="#fdba74" stop-opacity="0.5"/>
+            <stop offset="100%" stop-color="#fb923c" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="tSunsetSun" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fffbeb"/><stop offset="52%" stop-color="#fed7aa"/><stop offset="100%" stop-color="#fb923c"/>
+          </linearGradient>
+          <linearGradient id="tSunsetHillBack" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#6b3460"/><stop offset="100%" stop-color="#3c1e49"/>
           </linearGradient>
         </defs>
-        <rect width="40" height="40" fill="url(#tGradSunset)"/>
-        <circle cx="20" cy="24" r="8" fill="#fed7aa" opacity="0.95"/>
-        <path d="M 4 33 C 12 30 28 30 36 33 Z" fill="#47265a" opacity="0.7"/>
-        <path d="M 8 26 C 14 20 26 21 32 26 Z" fill="#fed7aa" opacity="0.6"/>
+        <rect width="40" height="40" fill="url(#tGradSunsetSky)"/>
+        <circle cx="20" cy="23.5" r="16.5" fill="url(#tSunsetHalo)"/>
+        <circle cx="20" cy="23.5" r="7.2" fill="url(#tSunsetSun)"/>
+        <path d="M3 19.5c2.2 0 3.2-1.4 5.2-1.4 1.8 0 2.6 1 4.3 1h1.5c.8 0 1.2.9 0 .9H3c-.8 0-.8-.5 0-.5Z" fill="#fbcfe8" opacity="0.34"/>
+        <path d="M25.5 16c1.8 0 2.6-1.2 4.3-1.2 1.5 0 2.2.8 3.6.8h2.6c.7 0 .7.8 0 .8H25.5c-.7 0-.7-.4 0-.4Z" fill="#fde68a" opacity="0.36"/>
+        <path d="M0 29 Q11 26.3 22 29 T40 28.4 L40 40 L0 40 Z" fill="url(#tSunsetHillBack)"/>
+        <path d="M0 32.8 Q14 29.6 27 32.8 T40 31.8 L40 40 L0 40 Z" fill="#261338"/>
+        <path d="M1 29.1 Q11 26.5 22 29.1" fill="none" stroke="#fdba74" stroke-width="0.65" opacity="0.55"/>
+        <path d="M9.5 6.8 L9.9 8.1 L11.2 8.5 L9.9 8.9 L9.5 10.2 L9.1 8.9 L7.8 8.5 L9.1 8.1 Z" fill="#fef3c7" opacity="0.9"/>
+        <circle cx="31.5" cy="9.5" r="0.7" fill="#fef3c7" opacity="0.75"/>
       </svg>`,
     mount(scope) {
       mountCloudDrift(scope, {
@@ -712,22 +744,30 @@ export const BG_THEMES = {
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
-          <linearGradient id="tGradNight" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#090e1f"/><stop offset="100%" stop-color="#22354c"/>
+          <linearGradient id="tGradNightSky" x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0%" stop-color="#060b1c"/><stop offset="52%" stop-color="#0f1b38"/><stop offset="100%" stop-color="#1e355b"/>
           </linearGradient>
-          <linearGradient id="tGradMeteor" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#ffffff"/>
-            <stop offset="35%" stop-color="#38bdf8"/>
-            <stop offset="80%" stop-color="#2563eb"/>
-            <stop offset="100%" stop-color="transparent"/>
+          <radialGradient id="tNightNebula" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.26"/>
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="tNightMeteorTail" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stop-color="#ffffff"/><stop offset="35%" stop-color="#7dd3fc" stop-opacity="0.85"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
           </linearGradient>
+          <radialGradient id="tNightMeteorGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/><stop offset="45%" stop-color="#7dd3fc" stop-opacity="0.7"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+          </radialGradient>
         </defs>
-        <rect width="40" height="40" fill="url(#tGradNight)"/>
-        <path d="M 12 12 Q 12 16 8 16 Q 12 16 12 20 Q 12 16 16 16 Q 12 16 12 12 Z" fill="#ffffff"/>
-        <circle cx="28" cy="22" r="1.5" fill="#bae6fd"/>
-        <line x1="13" y1="29" x2="33" y2="9" stroke="url(#tGradMeteor)" stroke-width="2.2" stroke-linecap="round"/>
-        <circle cx="13" cy="29" r="2.2" fill="#ffffff"/>
-        <circle cx="13" cy="29" r="4.0" fill="#38bdf8" opacity="0.7"/>
+        <rect width="40" height="40" fill="url(#tGradNightSky)"/>
+        <ellipse cx="22" cy="20" rx="19" ry="8.5" transform="rotate(-36 22 20)" fill="url(#tNightNebula)"/>
+        <path d="M13.6 8.2a5.5 5.5 0 1 0 5.3 7.4 4.35 4.35 0 0 1-5.3-7.4Z" fill="#fde68a"/>
+        <polygon points="14.5,27.2 33.2,10.8 16.3,29" fill="url(#tNightMeteorTail)"/>
+        <circle cx="15.4" cy="28.1" r="4" fill="url(#tNightMeteorGlow)"/>
+        <path d="M15.4 25 L16 27.5 L18.5 28.1 L16 28.7 L15.4 31.2 L14.8 28.7 L12.3 28.1 L14.8 27.5 Z" fill="#ffffff"/>
+        <path d="M29.2 7.5 L29.7 9.4 L31.6 9.9 L29.7 10.4 L29.2 12.3 L28.7 10.4 L26.8 9.9 L28.7 9.4 Z" fill="#fef9c3"/>
+        <circle cx="29.8" cy="27.2" r="1" fill="#bae6fd" opacity="0.88"/>
+        <circle cx="24" cy="23.5" r="0.65" fill="#7dd3fc" opacity="0.75"/>
+        <circle cx="7.8" cy="23.2" r="0.75" fill="#e0f2fe" opacity="0.8"/>
       </svg>`,
     mount(scope) {
       const getMeteorDur = (baseDur) => (baseDur / (0.50 + 0.50 * scope.prng())).toFixed(2) + 's';
@@ -841,16 +881,25 @@ export const BG_THEMES = {
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
-          <linearGradient id="tGradRain" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#b8e2d9"/><stop offset="48%" stop-color="#d8f0e8"/><stop offset="100%" stop-color="#eef7f1"/>
+          <linearGradient id="tGradRainSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#87cdd5"/><stop offset="56%" stop-color="#c6eae6"/><stop offset="100%" stop-color="#eef8f4"/>
+          </linearGradient>
+          <linearGradient id="tRainCloud" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#d4ebee"/>
           </linearGradient>
         </defs>
-        <rect width="40" height="40" fill="url(#tGradRain)"/>
-        <path d="M 6 30 A 18 18 0 0 1 34 30" fill="none" stroke="#f472b6" stroke-width="2.5" opacity="0.75"/>
-        <path d="M 8 30 A 15 15 0 0 1 32 30" fill="none" stroke="#fde047" stroke-width="2.5" opacity="0.75"/>
-        <path d="M 10 30 A 12 12 0 0 1 30 30" fill="none" stroke="#38bdf8" stroke-width="2.5" opacity="0.75"/>
-        <line x1="30" y1="4" x2="16" y2="28" stroke="#ffffff" stroke-width="1.8" opacity="0.5" stroke-dasharray="2 2"/>
-        <line x1="20" y1="12" x2="17" y2="22" stroke="#ffffff" stroke-width="1.2" opacity="0.75"/>
+        <rect width="40" height="40" fill="url(#tGradRainSky)"/>
+        <path d="M7 27 A13 13 0 0 1 33 27" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" opacity="0.92"/>
+        <path d="M9 27 A11 11 0 0 1 31 27" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" opacity="0.92"/>
+        <path d="M11 27 A9 9 0 0 1 29 27" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" opacity="0.88"/>
+        <path d="M13 27 A7 7 0 0 1 27 27" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.94"/>
+        <path d="M4.5 30.8h10a2.4 2.4 0 0 0 .2-4.7 3.4 3.4 0 0 0-6.4-1.1 2.8 2.8 0 0 0-3.8 5.8Z" fill="#63a8b5" opacity="0.2"/>
+        <path d="M25.2 30.8h10.3a2.3 2.3 0 0 0 .3-4.5 3.3 3.3 0 0 0-6.1-1.1 2.7 2.7 0 0 0-4.5 5.6Z" fill="#63a8b5" opacity="0.2"/>
+        <path d="M4.5 29.8h10a2.4 2.4 0 0 0 .2-4.7 3.4 3.4 0 0 0-6.4-1.1 2.8 2.8 0 0 0-3.8 5.8Z" fill="url(#tRainCloud)"/>
+        <path d="M25.2 29.8h10.3a2.3 2.3 0 0 0 .3-4.5 3.3 3.3 0 0 0-6.1-1.1 2.7 2.7 0 0 0-4.5 5.6Z" fill="url(#tRainCloud)"/>
+        <path d="M11.8 8c0 0-1.15 1.8-1.15 2.55a1.15 1.15 0 0 0 2.3 0C12.95 9.8 11.8 8 11.8 8Z" fill="#ffffff" opacity="0.9"/>
+        <path d="M28.2 7.5c0 0-1 1.55-1 2.2a1 1 0 0 0 2 0c0-.65-1-2.2-1-2.2Z" fill="#ffffff" opacity="0.88"/>
+        <path d="M20 5.5 L20.4 6.8 L21.7 7.2 L20.4 7.6 L20 8.9 L19.6 7.6 L18.3 7.2 L19.6 6.8 Z" fill="#fef9c3" opacity="0.9"/>
       </svg>`,
     mount(scope) {
       const foreTracks = [
@@ -927,19 +976,27 @@ export const BG_THEMES = {
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
-          <linearGradient id="tGradBubbles" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#abd9cf"/><stop offset="100%" stop-color="#f3ebf2"/>
+          <linearGradient id="tGradBubblesSky" x1="0" y1="0" x2="0.2" y2="1">
+            <stop offset="0%" stop-color="#7ecbc0"/><stop offset="52%" stop-color="#c6e3e6"/><stop offset="100%" stop-color="#edd9ef"/>
           </linearGradient>
-          <radialGradient id="tBubbleSphere" cx="35%" cy="32%" r="65%">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.6"/>
-            <stop offset="60%" stop-color="#38bdf8" stop-opacity="0.2"/>
-            <stop offset="100%" stop-color="#c084fc" stop-opacity="0.5"/>
+          <radialGradient id="tBubbleSphMain" cx="34%" cy="28%" r="68%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+            <stop offset="46%" stop-color="#7dd3fc" stop-opacity="0.24"/>
+            <stop offset="78%" stop-color="#e879f9" stop-opacity="0.34"/>
+            <stop offset="94%" stop-color="#fbcfe8" stop-opacity="0.62"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.94"/>
           </radialGradient>
         </defs>
-        <rect width="40" height="40" fill="url(#tGradBubbles)"/>
-        <circle cx="16" cy="22" r="9" fill="url(#tBubbleSphere)" stroke="#ffffff" stroke-width="1.2"/>
-        <path d="M 11 18 A 6 6 0 0 1 18 15" fill="none" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/>
-        <circle cx="27" cy="14" r="6" fill="url(#tBubbleSphere)" stroke="#ffffff" stroke-width="1.0" opacity="0.85"/>
+        <rect width="40" height="40" fill="url(#tGradBubblesSky)"/>
+        <circle cx="15" cy="24" r="9" fill="url(#tBubbleSphMain)" stroke="#ffffff" stroke-width="1.1"/>
+        <path d="M10.2 21.3a5.5 5.5 0 0 1 4.6-3.1" fill="none" stroke="#ffffff" stroke-width="1.35" stroke-linecap="round"/>
+        <path d="M13.5 30.8a7 7 0 0 0 7.1-5.2" fill="none" stroke="#f0abfc" stroke-width="1.1" stroke-linecap="round" opacity="0.65"/>
+        <circle cx="18.5" cy="28.3" r="0.95" fill="#ffffff" opacity="0.9"/>
+        <circle cx="28" cy="13.5" r="5.8" fill="url(#tBubbleSphMain)" stroke="#ffffff" stroke-width="0.95"/>
+        <path d="M25 11.6a3.5 3.5 0 0 1 3-1.8" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-linecap="round"/>
+        <circle cx="29.5" cy="28" r="3" fill="url(#tBubbleSphMain)" stroke="#ffffff" stroke-width="0.85"/>
+        <path d="M9.5 9.5 L9.9 10.8 L11.2 11.2 L9.9 11.6 L9.5 12.9 L9.1 11.6 L7.8 11.2 L9.1 10.8 Z" fill="#ffffff" opacity="0.9"/>
+        <path d="M33.5 21.5 L33.8 22.4 L34.7 22.7 L33.8 23 L33.5 23.9 L33.2 23 L32.3 22.7 L33.2 22.4 Z" fill="#ffffff" opacity="0.8"/>
       </svg>`,
     mount(scope) {
       const foreBubbles = [
@@ -1031,23 +1088,35 @@ export const BG_THEMES = {
     thumbSvg: `
       <svg viewBox="0 0 40 40" class="w-full h-full rounded-lg overflow-hidden">
         <defs>
-          <linearGradient id="tGradSnow" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#c2d4e4"/><stop offset="55%" stop-color="#e4edf5"/><stop offset="100%" stop-color="#f6f9fc"/>
+          <linearGradient id="tGradSnowSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7fa4c9"/><stop offset="56%" stop-color="#b4cfe6"/><stop offset="100%" stop-color="#e4eef7"/>
           </linearGradient>
+          <radialGradient id="tSnowAura" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+          </radialGradient>
+          <g id="tSnowArm">
+            <line x1="0" y1="0" x2="0" y2="-10.4"/>
+            <path d="M-2.2 -7.3 L0 -5.1 L2.2 -7.3"/>
+            <circle cx="0" cy="-10.8" r="0.9" fill="currentColor" stroke="none"/>
+          </g>
         </defs>
-        <rect width="40" height="40" fill="url(#tGradSnow)"/>
-        <g transform="translate(0.8 1)" stroke="#94b3cf" stroke-width="1.6" stroke-linecap="round" fill="none" opacity="0.65">
-          <line x1="17" y1="9" x2="17" y2="31"/><line x1="7.5" y1="14.5" x2="26.5" y2="25.5"/><line x1="26.5" y1="14.5" x2="7.5" y2="25.5"/>
+        <rect width="40" height="40" fill="url(#tGradSnowSky)"/>
+        <circle cx="20" cy="20" r="14" fill="url(#tSnowAura)"/>
+        <g transform="translate(20.6,20.8)" color="#638cb5" stroke="#638cb5" stroke-width="1.5" stroke-linecap="round" fill="none" opacity="0.45">
+          <use href="#tSnowArm"/><use href="#tSnowArm" transform="rotate(60)"/><use href="#tSnowArm" transform="rotate(120)"/>
+          <use href="#tSnowArm" transform="rotate(180)"/><use href="#tSnowArm" transform="rotate(240)"/><use href="#tSnowArm" transform="rotate(300)"/>
         </g>
-        <g stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" fill="none">
-          <line x1="17" y1="9" x2="17" y2="31"/><line x1="7.5" y1="14.5" x2="26.5" y2="25.5"/><line x1="26.5" y1="14.5" x2="7.5" y2="25.5"/>
-          <path d="M 14.5 12.5 L 17 10.5 L 19.5 12.5"/><path d="M 14.5 27.5 L 17 29.5 L 19.5 27.5"/>
-          <circle cx="17" cy="20" r="2.2" fill="#dcebf7"/>
+        <g transform="translate(20,20)" color="#ffffff" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" fill="none">
+          <use href="#tSnowArm"/><use href="#tSnowArm" transform="rotate(60)"/><use href="#tSnowArm" transform="rotate(120)"/>
+          <use href="#tSnowArm" transform="rotate(180)"/><use href="#tSnowArm" transform="rotate(240)"/><use href="#tSnowArm" transform="rotate(300)"/>
+          <polygon points="0,-2.8 2.4,-1.4 2.4,1.4 0,2.8 -2.4,1.4 -2.4,-1.4" fill="#ffffff" stroke="none"/>
+          <polygon points="0,-1.4 1.2,-0.7 1.2,0.7 0,1.4 -1.2,0.7 -1.2,-0.7" fill="#cbe1f4" stroke="none"/>
         </g>
-        <circle cx="31" cy="11" r="2.1" fill="#ffffff" stroke="#a6c0d8" stroke-width="0.6"/>
-        <circle cx="29" cy="28" r="1.7" fill="#ffffff" stroke="#a6c0d8" stroke-width="0.6"/>
-        <circle cx="9" cy="10" r="1.4" fill="#ffffff" stroke="#a6c0d8" stroke-width="0.5"/>
-        <circle cx="33" cy="20" r="1.2" fill="#ffffff" opacity="0.9"/>
+        <circle cx="8.5" cy="9.5" r="1.4" fill="#ffffff" opacity="0.92"/>
+        <circle cx="31.5" cy="10.5" r="1.1" fill="#ffffff" opacity="0.88"/>
+        <circle cx="9.5" cy="30.5" r="1.15" fill="#ffffff" opacity="0.85"/>
+        <circle cx="30.5" cy="30" r="1.5" fill="#ffffff" opacity="0.92"/>
+        <path d="M32 20 L32.3 20.9 L33.2 21.2 L32.3 21.5 L32 22.4 L31.7 21.5 L30.8 21.2 L31.7 20.9 Z" fill="#ffffff" opacity="0.9"/>
       </svg>`,
     mount(scope) {
       // 1. 白雪飄飄（細雪粉）：24 顆共用單一預編譯 GPU 貼圖，1:2 前後景景深分層

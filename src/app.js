@@ -17,13 +17,13 @@ import {
   getDailySeedCap,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261201c';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201c';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201c';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201c';
-import { bgManager } from './bg-manager.js?v=20261201c';
+} from './engine.js?v=20261201d';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201d';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201d';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201d';
+import { bgManager } from './bg-manager.js?v=20261201d';
 
-const ASSET_VER = '20261201c';
+const ASSET_VER = '20261201d';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -3289,33 +3289,31 @@ function renderModal() {
             <span>天候與動態背景（為花園更換獨特天空景致）</span>
             <span class="text-[11px] text-[#786b5e]">已解鎖 ${unlockedBgList.length}/${bgThemes.length}</span>
           </div>
-          <div class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
             ${bgThemes.map(t => {
               const isOwned = unlockedBgList.includes(t.id);
               const isActive = activeBg === t.id;
               return `
-                <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-3 shadow-sm">
-                  <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex flex-col justify-between gap-2 shadow-sm">
+                  <div class="flex items-center gap-2 min-w-0">
                     <div class="w-11 h-11 rounded-xl overflow-hidden shrink-0 border border-[#e5dec9]">
                       ${t.thumbSvg}
                     </div>
                     <div class="min-w-0">
-                      <div class="font-bold text-[#1d4237] flex items-center gap-1.5">
+                      <div class="font-bold text-[#1d4237] flex items-center gap-1 flex-wrap">
                         <span>${t.name}</span>
-                        ${t.cost === 0 ? '<span class="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 font-semibold">預設擁有</span>' : ''}
+                        ${t.cost === 0 ? '<span class="text-[10px] px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 font-semibold">預設</span>' : ''}
                       </div>
-                      <div class="text-[11px] text-[#786b5e] truncate">${t.desc}</div>
+                      <div class="text-[11px] text-[#786b5e] leading-snug line-clamp-2">${t.desc}</div>
                     </div>
                   </div>
-                  <div class="shrink-0">
-                    ${isActive ? `
-                      <span class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-white text-xs font-bold shadow-sm">使用中</span>
-                    ` : isOwned ? `
-                      <button data-apply-bg="${t.id}" class="px-3 py-1.5 rounded-xl bg-white border border-[#2b5e4e] text-[#2b5e4e] text-xs font-bold hover:bg-[#2b5e4e]/10 transition">套用</button>
-                    ` : `
-                      <button data-buy-bg="${t.id}" data-cost="${t.cost}" class="px-3 py-1.5 rounded-xl bg-[#df8a2b] text-white text-xs font-bold hover:brightness-105 transition">購買 (${t.cost} 能量)</button>
-                    `}
-                  </div>
+                  ${isActive ? `
+                    <span class="w-full py-1.5 rounded-xl bg-[#2b5e4e] text-white text-center font-bold shadow-sm block">使用中</span>
+                  ` : isOwned ? `
+                    <button data-apply-bg="${t.id}" class="w-full py-1.5 rounded-xl bg-white border border-[#2b5e4e] text-[#2b5e4e] font-bold hover:bg-[#2b5e4e]/10 transition">套用</button>
+                  ` : `
+                    <button data-buy-bg="${t.id}" data-cost="${t.cost}" class="w-full py-1.5 rounded-xl bg-[#df8a2b] text-white font-bold hover:brightness-105 transition">購買 (${t.cost} 能量)</button>
+                  `}
                 </div>`;
             }).join('')}
           </div>
