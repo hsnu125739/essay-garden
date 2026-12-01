@@ -3,6 +3,7 @@ import {
   getGameDayKey,
   addDays,
   isLastDayOfMonth,
+  isThemeVoteWindowOpen,
   countEssayWords,
   rollSeed,
   getStreakMultiplier,
@@ -12,7 +13,9 @@ import {
   resolveGroupThemeVote,
   evaluateRegionState,
   canMakeUpYesterday,
+  hasStreakBrokenYesterday,
   canRescuePlantByMakeUp,
+  countMakeUpRescueImpact,
   isCellOccupied,
   isCellForbidden,
   normalizeBackpack,
@@ -22,32 +25,26 @@ import {
   getDecorAvailability,
   computePriorityBanner,
   selectCarouselEssays,
-  orderEvaluatedRegions
-} from './engine.js?v=20261130e';
+  orderEvaluatedRegions,
+  calcOverflowEnergy,
+  isGroupSoloRestricted,
+  getExpansionCost,
+  getActiveSeedBag,
+  getUserGroupSeedsUsedToday,
+  canCreateGroupToday,
+  getDailySeedCap,
+  purgeGroupBackpackPlants,
+  applyForbiddenExpansionRecall
+} from './engine.js?v=20261201a';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
-export const CARD_STYLE_STORAGE_KEY = 'essay_garden_card_style_v1';
-const DEMO_CARD_STYLE_KEY = 'essay_garden_demo_card_style_v1';
+export const USER_PREFS_STORAGE_KEY = 'essay_garden_user_prefs_v1';
 const DEMO_REACTIONS_KEY = 'essay_garden_demo_reactions_v1';
+const PREF_TTL_MS = 180 * 86400 * 1000;
 
-function normalizeStyleId(styleId) {
-  return typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
-}
-
-function readDemoEssayCardStyle(storage) {
-  const saved = storage ? normalizeStyleId(storage.getItem(DEMO_CARD_STYLE_KEY)) : '';
-  return saved || 'card2';
-}
-
-export function writeDemoEssayCardStyle(storage, styleId) {
-  const cleaned = normalizeStyleId(styleId);
-  if (!storage || !cleaned) return;
-  storage.setItem(DEMO_CARD_STYLE_KEY, cleaned);
-}
-
-function readDemoEssayReactions(storage) {
-  if (!storage) return {};
-  const raw = storage.getItem(DEMO_REACTIONS_KEY);
+function readStorageJson(storage, key) {
+  if (!storage || !key) return {};
+  const raw = storage.getItem(key);
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
@@ -57,9 +54,73 @@ function readDemoEssayReactions(storage) {
   }
 }
 
+function readUserPrefsMap(storage) {
+  return readStorageJson(storage, USER_PREFS_STORAGE_KEY);
+}
+
+function readUserPref(storage, uid, field, fallback = '') {
+  if (!uid) return fallback;
+  const map = readUserPrefsMap(storage);
+  const entry = map[uid];
+  if (!entry || typeof entry !== 'object') return fallback;
+  if (entry.updatedAt && Date.now() - Number(entry.updatedAt) > PREF_TTL_MS) return fallback;
+  const val = typeof entry[field] === 'string' ? entry[field].trim() : '';
+  return val || fallback;
+}
+
+function writeUserPref(storage, uid, field, value) {
+  const cleaned = typeof value === 'string' ? value.trim() : '';
+  if (!storage || !uid || !cleaned) return;
+  const now = Date.now();
+  const map = readUserPrefsMap(storage);
+  for (const k of Object.keys(map)) {
+    const ts = Number(map[k]?.updatedAt || 0);
+    if (ts > 0 && now - ts > PREF_TTL_MS) delete map[k];
+  }
+  const cur = map[uid] && typeof map[uid] === 'object' ? { ...map[uid] } : {};
+  cur[field] = cleaned;
+  cur.updatedAt = now;
+  map[uid] = cur;
+  storage.setItem(USER_PREFS_STORAGE_KEY, JSON.stringify(map));
+}
+
+export function clearUserPrefs(storage, uid) {
+  if (!storage) return;
+  if (!uid) {
+    storage.removeItem(USER_PREFS_STORAGE_KEY);
+    return;
+  }
+  const map = readUserPrefsMap(storage);
+  if (uid in map) {
+    delete map[uid];
+    storage.setItem(USER_PREFS_STORAGE_KEY, JSON.stringify(map));
+  }
+}
+
+export function readActiveBgTheme(storage, uid, unlockedBgThemes = ['morning']) {
+  const candidate = readUserPref(storage, uid, 'activeBgTheme', '');
+  return candidate && Array.isArray(unlockedBgThemes) && unlockedBgThemes.includes(candidate) ? candidate : 'morning';
+}
+
+export function writeActiveBgTheme(storage, uid, themeId) {
+  writeUserPref(storage, uid, 'activeBgTheme', themeId);
+}
+
+export function readPreferredCardStyle(storage, uid, fallbackStyle = 'card1') {
+  return readUserPref(storage, uid, 'cardStyle', fallbackStyle);
+}
+
+export function writePreferredCardStyle(storage, uid, styleId) {
+  writeUserPref(storage, uid, 'cardStyle', styleId);
+}
+
+export function writeDemoEssayCardStyle(storage, styleId, uid = 'user_me') {
+  writeUserPref(storage, uid, 'demoCardStyle', styleId);
+}
+
 export function applyDemoEssayReaction(storage, actorUid, reactionId) {
   if (!actorUid) return null;
-  const reactions = readDemoEssayReactions(storage);
+  const reactions = readStorageJson(storage, DEMO_REACTIONS_KEY);
   if (!reactionId || reactions[actorUid] === reactionId) {
     delete reactions[actorUid];
   } else {
@@ -69,18 +130,7 @@ export function applyDemoEssayReaction(storage, actorUid, reactionId) {
   return reactions[actorUid] || null;
 }
 
-export function readPreferredCardStyle(storage, fallbackStyle = 'card2') {
-  const saved = storage ? normalizeStyleId(storage.getItem(CARD_STYLE_STORAGE_KEY)) : '';
-  return saved || fallbackStyle;
-}
-
-export function writePreferredCardStyle(storage, styleId) {
-  const cleaned = normalizeStyleId(styleId);
-  if (!storage || !cleaned) return;
-  storage.setItem(CARD_STYLE_STORAGE_KEY, cleaned);
-}
-
-export function buildDemoWelcomeEssay(createdAtMs, storage = null) {
+export function buildDemoWelcomeEssay(createdAtMs, storage = null, uid = 'user_me') {
   const ts = Number.isFinite(Number(createdAtMs)) && Number(createdAtMs) > 0
     ? Number(createdAtMs)
     : (Date.now() - 86400000);
@@ -95,8 +145,8 @@ export function buildDemoWelcomeEssay(createdAtMs, storage = null) {
     content: welcomeContent,
     wordCount: countEssayWords(welcomeContent),
     private: false,
-    cardStyle: readDemoEssayCardStyle(storage),
-    reactions: readDemoEssayReactions(storage),
+    cardStyle: readUserPref(storage, uid, 'demoCardStyle', 'card2'),
+    reactions: readStorageJson(storage, DEMO_REACTIONS_KEY),
     createdAt: ts,
     updatedAt: ts
   };
@@ -191,9 +241,8 @@ export class GardenStore {
 
   resetAllData() {
     this.storage.removeItem(STORAGE_KEY);
-    this.storage.removeItem(DEMO_CARD_STYLE_KEY);
     this.storage.removeItem(DEMO_REACTIONS_KEY);
-    this.storage.removeItem(CARD_STYLE_STORAGE_KEY);
+    clearUserPrefs(this.storage);
     this.state = this.createInitialState();
     this.notify();
   }
@@ -220,6 +269,26 @@ export class GardenStore {
 
   getGroupGrowthMultiplier(memberCount) {
     return this.config.groupGrowthMultiplier[String(memberCount)] || 1;
+  }
+
+  getPeakMemberCount(garden = this.currentGarden()) {
+    if (!garden || garden.type !== 'group') return 1;
+    return Math.max(Number(garden.peakMemberCount || 0), (garden.memberUids || []).length || 1);
+  }
+
+  isGroupSoloRestricted(garden = this.currentGarden()) {
+    return isGroupSoloRestricted(garden);
+  }
+
+  getActiveSeedBag(garden = this.currentGarden(), user = this.currentUser()) {
+    return getActiveSeedBag(user, garden);
+  }
+
+  getExpansionCost(garden = this.currentGarden(), region = null) {
+    if (!garden) return null;
+    const reg = region || garden.regions?.[garden.activeRegionId];
+    if (!reg) return null;
+    return getExpansionCost(garden.type, reg.expansions, this.getPeakMemberCount(garden), this.config);
   }
 
   updateDisplayName(name) {
@@ -278,6 +347,10 @@ export class GardenStore {
           activeGardenId: gid,
           energy: 65,
           seeds: { fb_c1: 1, fb_r1: 1, fo_r2: 1 },
+          groupSeeds: {},
+          groupSeedDay: '',
+          groupSeedsToday: 0,
+          lastLeftGroupDay: '',
           limitedSeeds: {},
           backpack: { plants: {}, decor: {} },
           pity: 0,
@@ -442,9 +515,9 @@ export class GardenStore {
     const todayKey = this.currentDayKey(garden);
     const currentMonth = todayKey.slice(0, 7);
 
-    // 團體：每月最後一天開啟下個月投票
-    if (garden.type === 'group' && isLastDayOfMonth(todayKey)) {
-      const nextMonth = addDays(todayKey, 1).slice(0, 7);
+    // 團體：每月最後 3 天開啟下個月投票
+    if (garden.type === 'group' && isThemeVoteWindowOpen(todayKey)) {
+      const nextMonth = addDays(todayKey, 3).slice(0, 7);
       if (!garden.themeVote || garden.themeVote.month !== nextMonth) {
         garden.themeVote = { month: nextMonth, votes: {} };
         this.saveState();
@@ -513,7 +586,7 @@ export class GardenStore {
       const todayKey = this.currentDayKey(garden);
       const yesterdayKey = addDays(todayKey, -1);
       const demoTs = new Date(`${yesterdayKey}T20:00:00`).getTime() || (this.nowMs() - 86400000);
-      essays.push(buildDemoWelcomeEssay(demoTs, this.storage));
+      essays.push(buildDemoWelcomeEssay(demoTs, this.storage, uid));
       essays.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     }
 
@@ -557,16 +630,23 @@ export class GardenStore {
       milestoneUnlocked: null
     };
 
-    // 1. 判斷種子名額（全花園共用每天前 3 篇）
-    if (gardenDay.seedsGiven < this.config.dailySeedCap) {
+    // 1. 判斷種子名額（個人 3 顆；團體 1~3 人為 3 顆、4 人為 4 顆、5 人為 5 顆；含團體個人單日上限）
+    const isGroupGarden = garden.type === 'group';
+    const dailyCap = getDailySeedCap(garden, this.config);
+    const userGroupUsed = isGroupGarden ? getUserGroupSeedsUsedToday(user, dayKey) : 0;
+    const canGrantSeed = gardenDay.seedsGiven < dailyCap
+      && (!isGroupGarden || userGroupUsed < dailyCap);
+
+    if (canGrantSeed) {
       const roll = rollSeed(wordCount, user.pity, activeRegion.theme, this.catalog.species, this.config);
       user.pity = roll.nextPity;
       user.dex[roll.speciesId] = true;
       gardenDay.seedsGiven += 1;
 
-      const bagTotal = Object.values(user.seeds).reduce((a, b) => a + b, 0);
+      const targetBag = getActiveSeedBag(user, garden);
+      const bagTotal = Object.values(targetBag).reduce((a, b) => a + b, 0);
       if (bagTotal < this.config.seedBagCap) {
-        user.seeds[roll.speciesId] = (user.seeds[roll.speciesId] || 0) + 1;
+        targetBag[roll.speciesId] = (targetBag[roll.speciesId] || 0) + 1;
         result.rewardType = 'seed';
       } else {
         const decomp = this.config.decomposeEnergy[roll.rarity] || 2;
@@ -574,11 +654,15 @@ export class GardenStore {
         result.rewardType = 'seed_decomposed';
         result.decomposedEnergy = decomp;
       }
+      if (isGroupGarden) {
+        user.groupSeedDay = dayKey;
+        user.groupSeedsToday = userGroupUsed + 1;
+      }
       result.seedSpeciesId = roll.speciesId;
       result.seedRarity = roll.rarity;
       result.isPity = roll.isPity;
     } else {
-      const overflow = Math.floor(wordCount / this.config.overflowWordsPerEnergy);
+      const overflow = calcOverflowEnergy(wordCount, this.config);
       user.energy += overflow;
       result.rewardType = 'energy';
       result.overflowEnergy = overflow;
@@ -683,15 +767,14 @@ export class GardenStore {
   }
 
   _recordPreferredCardStyle(styleId, user = this.currentUser()) {
-    const validStyle = normalizeStyleId(styleId);
+    const validStyle = typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
     if (!validStyle) return null;
-    writePreferredCardStyle(this.storage, validStyle);
-    if (user) user.lastCardStyle = validStyle;
+    writePreferredCardStyle(this.storage, user?.uid, validStyle);
     return validStyle;
   }
 
   getPreferredCardStyle() {
-    return readPreferredCardStyle(this.storage, this.currentUser()?.lastCardStyle || 'card1');
+    return readPreferredCardStyle(this.storage, this.state.currentUserId, 'card1');
   }
 
   setPreferredCardStyle(styleId) {
@@ -702,10 +785,10 @@ export class GardenStore {
   }
 
   setEssayCardStyle(essayId, styleId) {
-    const validStyle = normalizeStyleId(styleId);
+    const validStyle = typeof styleId === 'string' && styleId.trim() ? styleId.trim() : '';
     if (!validStyle) return null;
     if (essayId === DEMO_ESSAY_ID || essayId === 'essay_welcome') {
-      writeDemoEssayCardStyle(this.storage, validStyle);
+      writeDemoEssayCardStyle(this.storage, validStyle, this.state.currentUserId);
       this.notify();
       return validStyle;
     }
@@ -779,6 +862,14 @@ export class GardenStore {
     const todayKey = this.currentDayKey(garden);
     const yesterdayKey = status.yesterdayKey;
     const now = this.nowMs();
+    const bridgedPreviousStreak = hasStreakBrokenYesterday(user.streak, todayKey);
+    const activeReg = garden.regions?.[garden.activeRegionId];
+    const rescueImpact = countMakeUpRescueImpact(
+      activeReg,
+      garden.type === 'personal' ? user.days : garden.days,
+      todayKey,
+      garden.type
+    );
 
     const yesterdayMonth = yesterdayKey.slice(0, 7);
     const matchedRegion = Object.values(garden.regions || {}).find(
@@ -829,7 +920,12 @@ export class GardenStore {
     garden.essays.unshift(essay);
 
     this.notify();
-    return { essay, streak: user.streak, yesterdayKey };
+    return {
+      essay,
+      streak: user.streak,
+      yesterdayKey,
+      makeUpSummary: { bridgedPreviousStreak, ...rescueImpact }
+    };
   }
 
   // 嚴格檢查目標格子 (x, y) 是否已被任何植物或裝飾占用（同一位置絕對不可擺兩樣東西）
@@ -852,11 +948,12 @@ export class GardenStore {
     const region = garden.regions[garden.activeRegionId];
 
     if (region.status !== 'active') throw new Error('封存區域無法種植新植物');
+    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放種植，獲得的種子已為你保留在種子袋中');
     if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出花園格子範圍');
     if (this.isCellForbidden(region, nx, ny)) throw new Error('此位置禁止擺放物件');
     if (this.isCellOccupied(region, nx, ny)) throw new Error('此位置已經有植物或裝飾，不能重疊擺放');
 
-    const bag = isLimited ? user.limitedSeeds : user.seeds;
+    const bag = isLimited ? user.limitedSeeds : getActiveSeedBag(user, garden);
     if (!bag[speciesId] || bag[speciesId] <= 0) throw new Error('沒有該品種的種子');
 
     const sp = this.speciesMap[speciesId];
@@ -912,6 +1009,7 @@ export class GardenStore {
     const garden = this.state.gardens[gardenId];
     const region = garden.regions[regionId];
     if (region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
+    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放購買並擺放團體島裝飾');
     if (nx < 0 || ny < 0 || nx >= region.size || ny >= region.size) throw new Error('超出花園格子範圍');
 
     const item = this.decorMap[itemId];
@@ -984,8 +1082,10 @@ export class GardenStore {
     const ny = Number(y);
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const region = this.state.gardens[gardenId]?.regions[regionId];
+    const garden = this.state.gardens[gardenId];
+    const region = garden?.regions[regionId];
     if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
+    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擺放植物到團體島');
     user.backpack = normalizeBackpack(user.backpack);
     const stored = user.backpack.plants[storedPlantId];
     if (!stored) throw new Error('背包中找不到該株植物');
@@ -1046,8 +1146,10 @@ export class GardenStore {
     const ny = Number(y);
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
-    const region = this.state.gardens[gardenId]?.regions[regionId];
+    const garden = this.state.gardens[gardenId];
+    const region = garden?.regions[regionId];
     if (!region || region.status === 'snapshot') throw new Error('唯讀快照無法佈置');
+    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擺放裝飾到團體島');
     user.backpack = normalizeBackpack(user.backpack);
     if (!user.backpack.decor[itemId] || user.backpack.decor[itemId] <= 0) {
       throw new Error('背包中沒有該裝飾品');
@@ -1109,37 +1211,54 @@ export class GardenStore {
     return obj.flipped;
   }
 
-  // 手動分解種子換取能量
-  decomposeSeed(speciesId, count = 1) {
+  // 手動分解種子換取能量（依目前花園自動或指定對應種子袋）
+  decomposeSeed(speciesId, count = 1, pool = null) {
     const user = this.state.users[this.state.currentUserId];
-    const owned = user.seeds[speciesId] || 0;
+    const resolvedPool = pool || (this.currentGarden()?.type === 'group' ? 'group' : 'personal');
+    const bag = getActiveSeedBag(user, resolvedPool);
+    const owned = bag[speciesId] || 0;
     if (owned < count) throw new Error('種子數量不足');
     const sp = this.speciesMap[speciesId];
     const gain = (this.config.decomposeEnergy[sp.rarity] || 2) * count;
-    user.seeds[speciesId] -= count;
-    if (user.seeds[speciesId] <= 0) delete user.seeds[speciesId];
+    bag[speciesId] -= count;
+    if (bag[speciesId] <= 0) delete bag[speciesId];
     user.energy += gain;
     this.notify();
     return gain;
   }
 
-  // 擴充當月區域（上限 9x9：100 / 250 / 500 / 800）
+  // 擴充當月區域（個人 5->9、團體 6->9 依歷史最高人數計費；並自動收回/移位落入新禁區的物件）
   expandActiveRegion() {
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
     const garden = this.currentGarden();
     const region = garden.regions[garden.activeRegionId];
     if (region.status !== 'active') throw new Error('只有當月活動區域可以擴地');
-    if (region.size >= 9 || region.expansions >= this.config.expansionCosts.length) {
+    if (isGroupSoloRestricted(garden)) throw new Error('團體人數需達 2 人以上才開放擴地');
+
+    const cost = this.getExpansionCost(garden, region);
+    if (region.size >= 9 || cost === null) {
       throw new Error('已達最大土地尺寸（9×9）');
     }
-
-    const cost = this.config.expansionCosts[region.expansions];
     if (user.energy < cost) throw new Error(`能量不足（需要 ${cost} 能量）`);
+
+    const nextSize = region.size + 1;
+    const evalMap = new Map(
+      (this.getEvaluatedRegion(garden.id, region.id)?.plantsWithState || []).map(p => [p.id, p.evalState])
+    );
+    const recallSummary = applyForbiddenExpansionRecall({
+      region,
+      nextSize,
+      usersByUid: this.state.users,
+      config: this.config,
+      nowMs: this.nowMs(),
+      resolvePlantEvalState: (pl) => evalMap.get(pl.id) || null
+    });
 
     user.energy -= cost;
     region.expansions += 1;
-    region.size += 1;
+    region.size = nextSize;
+    this.lastExpansionRecall = recallSummary;
     this.notify();
     return region;
   }
@@ -1156,17 +1275,20 @@ export class GardenStore {
     return user.unlockedBgThemes;
   }
 
-  // 取得目前啟用之背景
+  // 取得目前啟用之背景（由前端儲存讀取，預設晴空白雲）
   getActiveBgTheme() {
     const user = this.currentUser();
-    return user.activeBgTheme || 'morning';
+    const active = readActiveBgTheme(this.storage, user.uid, this.getUnlockedBgThemes());
+    user.activeBgTheme = active;
+    return active;
   }
 
-  // 切換啟用背景
+  // 切換啟用背景（純前端設定）
   setBgTheme(themeId) {
     const user = this.currentUser();
     const unlocked = this.getUnlockedBgThemes();
     if (!unlocked.includes(themeId)) return false;
+    writeActiveBgTheme(this.storage, user.uid, themeId);
     user.activeBgTheme = themeId;
     this.notify();
     return true;
@@ -1186,6 +1308,7 @@ export class GardenStore {
     }
     user.energy -= actualCost;
     user.unlockedBgThemes.push(themeId);
+    writeActiveBgTheme(this.storage, user.uid, themeId);
     user.activeBgTheme = themeId;
     this.notify();
     return { success: true, alreadyOwned: false };
@@ -1196,6 +1319,11 @@ export class GardenStore {
     const uid = this.state.currentUserId;
     const user = this.state.users[uid];
     const personalGarden = this.state.gardens[user.personalGardenId];
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const todayKey = getGameDayKey(this.nowMs(), tz, this.config.dayBoundaryHour);
+    if (!canCreateGroupToday(user, todayKey)) {
+      throw new Error(`今日已退出過團體，請於明日（凌晨 ${this.config.dayBoundaryHour}:00 後）再建立新團體`);
+    }
 
     // 1. 封存目前個人區域
     if (personalGarden.activeRegionId && personalGarden.regions[personalGarden.activeRegionId]) {
@@ -1205,8 +1333,6 @@ export class GardenStore {
 
     // 2. 建立團體花園（附上 1 位示範小圈子好友方便立即體驗多人功能，亦可讓其他人用邀請碼加入）
     const gid = `garden_group_${Math.random().toString(36).slice(2, 7)}`;
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const todayKey = getGameDayKey(this.nowMs(), tz, this.config.dayBoundaryHour);
     const monthKey = todayKey.slice(0, 7);
     const rid = `reg_${monthKey}_g1`;
     const code = Math.random().toString(36).slice(2, 8).toUpperCase();
@@ -1236,6 +1362,7 @@ export class GardenStore {
       name: groupName || '晨光共筆花園',
       inviteCode: code,
       memberUids: [uid, friendUid],
+      peakMemberCount: 2,
       members: {
         [uid]: { displayName: user.displayName, streakCount: user.streak.count, lastDay: user.streak.lastDay },
         [friendUid]: { displayName: '小沐(圈友)', streakCount: 5, lastDay: addDays(todayKey, -1) }
@@ -1262,6 +1389,7 @@ export class GardenStore {
 
     this.state.invites[code] = { gardenId: gid, createdBy: uid };
     user.activeGardenId = gid;
+    user.groupSeeds = {};
     this.notify();
     return { gardenId: gid, inviteCode: code };
   }
@@ -1289,17 +1417,19 @@ export class GardenStore {
     if (!groupGarden.memberUids.includes(uid)) {
       groupGarden.memberUids.push(uid);
     }
+    groupGarden.peakMemberCount = Math.max(groupGarden.peakMemberCount || 1, groupGarden.memberUids.length);
     groupGarden.members[uid] = {
       displayName: user.displayName,
       streakCount: user.streak.count,
       lastDay: user.streak.lastDay
     };
     user.activeGardenId = groupGarden.id;
+    user.groupSeeds = {};
     this.notify();
     return groupGarden;
   }
 
-  // 退出團體：保留當下共用區域唯讀快照（snapshot）到個人相簿，並開新個人主題區域（data-model.md §6.5）
+  // 退出團體：保留當下共用區域唯讀快照（snapshot）到個人相簿、銷毀團體種子袋並開新個人主題區域（data-model.md §6.5）
   leaveGroupGarden(newPersonalTheme) {
     const resolvedTheme = newPersonalTheme || Object.keys(this.catalog.themes)[0] || 'flowerbed';
     const uid = this.state.currentUserId;
@@ -1339,6 +1469,9 @@ export class GardenStore {
     delete groupGarden.members[uid];
 
     user.activeGardenId = personalGarden.id;
+    user.groupSeeds = {};
+    purgeGroupBackpackPlants(user.backpack, new Set(Object.keys(groupGarden.regions || {})));
+    user.lastLeftGroupDay = this.currentDayKey(personalGarden);
     const monthKey = this.currentDayKey(personalGarden).slice(0, 7);
     this.startNewMonthRegion(resolvedTheme, monthKey, personalGarden);
     this.notify();

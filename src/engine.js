@@ -27,6 +27,11 @@ export function isLastDayOfMonth(dayKey) {
   return nextDay.slice(0, 7) !== dayKey.slice(0, 7);
 }
 
+// 團體主題投票視窗：每月最後 3 天開放（含最後一天）
+export function isThemeVoteWindowOpen(dayKey) {
+  return addDays(dayKey, 3).slice(0, 7) !== dayKey.slice(0, 7);
+}
+
 // 2. 字數計算：不算空白與標點；CJK 字元 1 字算 1，英文／數字連續單字算 1
 export function countEssayWords(text) {
   if (!text) return 0;
@@ -356,6 +361,23 @@ export function canRescuePlantByMakeUp(plant, baseDays, todayKey, gardenType = '
   return evaluatePlantState(plant, simulatedDays, todayKey, gardenType).stage !== 'dead';
 }
 
+// 計算昨日補寫對指定區域可救回（死亡->存活）與可保住完美（枯萎->恢復）的植物數量
+export function countMakeUpRescueImpact(region, baseDays, todayKey, gardenType = 'personal') {
+  if (!region) return { revivedCount: 0, savedWitherCount: 0 };
+  const safeDays = baseDays || {};
+  let revivedCount = 0;
+  let savedWitherCount = 0;
+  for (const p of Object.values(region.plants || {})) {
+    const st = evaluatePlantState(p, safeDays, todayKey, gardenType);
+    if (st.stage === 'dead' && canRescuePlantByMakeUp(p, safeDays, todayKey, gardenType)) {
+      revivedCount += 1;
+    } else if (st.stage === 'withering') {
+      savedWitherCount += 1;
+    }
+  }
+  return { revivedCount, savedWitherCount };
+}
+
 // 14. 嚴格檢查格子 (x, y) 是否已被植物或裝飾占用（相容 region 與 garden.items 結構）
 export function isCellOccupied(itemsOrRegion, x, y, ignoreItemId = null) {
   if (!itemsOrRegion) return false;
@@ -418,15 +440,16 @@ export function canStoreDecor(decor, region, currentMonth, uid) {
   return decor.placedBy === uid;
 }
 
-// 15. 計算頂部優先提示條（順序：團體換月投票 -> 枯萎搶救 -> 昨天斷簽／剛死植物補寫）
+// 15. 計算頂部優先提示條（順序：團體換月投票 -> 枯萎搶救 -> 昨天斷簽／剛死植物補寫 -> 月底裝飾收回提醒）
 export function computePriorityBanner({ garden, user, evalActive, todayKey, config } = {}) {
   if (!garden || !user || !evalActive) return null;
 
-  // 1. 團體最後一天投票提醒
+  // 1. 團體最後 3 天投票提醒
   if (garden.type === 'group' && garden.themeVote && !(garden.themeVote.votes || {})[user.uid]) {
+    const prefix = isLastDayOfMonth(todayKey) ? '明天換月！' : '月底將至！';
     return {
       type: 'vote',
-      text: `明天換月！點此投票選擇 ${garden.themeVote.month} 的團體主題區域`,
+      text: `${prefix}點此投票選擇 ${garden.themeVote.month} 的團體主題區域`,
       action: 'open_group'
     };
   }
@@ -464,6 +487,19 @@ export function computePriorityBanner({ garden, user, evalActive, todayKey, conf
     }
   }
 
+  // 4. 月底最後 3 天且當月島上有本人可收回裝飾時提醒收回
+  const currentMonth = todayKey.slice(0, 7);
+  if (
+    isThemeVoteWindowOpen(todayKey)
+    && (evalActive.decorList || []).some(d => canStoreDecor(d, evalActive.region, currentMonth, user.uid))
+  ) {
+    return {
+      type: 'month_end_recall',
+      text: '月底將至！換月後舊島裝飾不可收回，點此前往花園確認是否先收回背包',
+      action: 'open_garden'
+    };
+  }
+
   return null;
 }
 
@@ -499,4 +535,190 @@ export function orderEvaluatedRegions(regionsWithEval, activeRegionId) {
     if (aActive !== bActive) return aActive - bActive;
     return Number(a?.region?.createdAt || 0) - Number(b?.region?.createdAt || 0);
   });
+}
+
+// 18. 計算超額字數轉換能量（含單篇上限，防長文灌水）
+export function calcOverflowEnergy(wordCount, config) {
+  const raw = Math.floor((Number(wordCount) || 0) / config.overflowWordsPerEnergy);
+  const cap = Number(config.maxOverflowEnergyPerEssay);
+  return Number.isFinite(cap) && cap > 0 ? Math.min(cap, raw) : raw;
+}
+
+// 19. 判定團體島是否處於「僅 1 人」限制狀態（僅開放寫隨筆抽種子進袋，不開放擴地、買／擺物品、種植）
+export function isGroupSoloRestricted(gardenOrGroup) {
+  if (!gardenOrGroup) return false;
+  const isGroup = gardenOrGroup.type === 'group' || gardenOrGroup.ownerType === 'group' || Array.isArray(gardenOrGroup.memberUids) && !gardenOrGroup.personalGardenId && gardenOrGroup.type !== 'personal';
+  if (!isGroup) return false;
+  return (gardenOrGroup.memberUids || []).length < 2;
+}
+
+// 20. 依區域類型與團體歷史最高人數取得下一次擴地能量需求（已達 9x9 回傳 null）
+export function getExpansionCost(ownerType, expansions, peakMembers, config) {
+  const idx = Number(expansions || 0);
+  if (idx < 0) return null;
+  if (ownerType === 'group') {
+    const peak = Math.min(config.maxGroupMembers || 5, Math.max(1, Number(peakMembers) || 1));
+    const table = config.groupExpansionCosts?.[String(peak)];
+    return Array.isArray(table) && idx < table.length ? table[idx] : null;
+  }
+  const table = config.personalExpansionCosts;
+  return Array.isArray(table) && idx < table.length ? table[idx] : null;
+}
+
+// 21. 依目標花園取得對應種子袋（個人 seeds／團體 groupSeeds，互斥不可混用）
+export function getActiveSeedBag(user, gardenOrType) {
+  if (!user) return {};
+  const isGroup = gardenOrType === 'group'
+    || gardenOrType?.type === 'group'
+    || gardenOrType?.ownerType === 'group';
+  if (isGroup) {
+    if (!user.groupSeeds || typeof user.groupSeeds !== 'object') user.groupSeeds = {};
+    return user.groupSeeds;
+  }
+  if (!user.seeds || typeof user.seeds !== 'object') user.seeds = {};
+  return user.seeds;
+}
+
+export function getUserGroupSeedsUsedToday(user, dayKey) {
+  if (!user || !dayKey) return 0;
+  return user.groupSeedDay === dayKey ? Number(user.groupSeedsToday || 0) : 0;
+}
+
+export function canCreateGroupToday(user, todayKey) {
+  if (!user || !todayKey) return true;
+  return !user.lastLeftGroupDay || user.lastLeftGroupDay !== todayKey;
+}
+
+// 21b. 計算每日種子池上限：個人固定 config.dailySeedCap (3)；團體 1~3 人為 3、4 人為 4、5 人為 5
+export function getDailySeedCap(gardenOrGroup, config) {
+  const baseCap = Number(config?.dailySeedCap || 3);
+  if (!gardenOrGroup) return baseCap;
+  const isGroup = gardenOrGroup === 'group'
+    || gardenOrGroup?.type === 'group'
+    || gardenOrGroup?.ownerType === 'group'
+    || (Array.isArray(gardenOrGroup?.memberUids) && !gardenOrGroup?.personalGardenId && gardenOrGroup?.type !== 'personal');
+  if (!isGroup) return baseCap;
+  const members = Array.isArray(gardenOrGroup.memberUids)
+    ? gardenOrGroup.memberUids.length
+    : Number(gardenOrGroup.memberCount || 1);
+  return Math.max(baseCap, Math.min(Number(config?.maxGroupMembers || 5), Math.max(1, members)));
+}
+
+// 21c. 列出／銷毀背包內屬於特定團體區域（originGardenId）的已收回未擺放植物
+export function listGroupBackpackPlants(backpack, groupRegionIds) {
+  const plants = backpack?.plants;
+  if (!plants || !groupRegionIds) return [];
+  const hasId = groupRegionIds instanceof Set
+    ? (id) => groupRegionIds.has(id)
+    : (id) => Boolean(groupRegionIds[id]);
+  return Object.values(plants).filter((p) => p && hasId(p.originGardenId));
+}
+
+export function purgeGroupBackpackPlants(backpack, groupRegionIds) {
+  const list = listGroupBackpackPlants(backpack, groupRegionIds);
+  for (const p of list) {
+    delete backpack.plants[p.id];
+  }
+  return list.length;
+}
+
+// 22. 預覽擴建後因新景觀禁區而受影響的物件數量（供確認提示）
+export function previewForbiddenExpansionRecall(region, nextSize, config) {
+  if (!region) return { nextSize, decorIds: [], plantIds: [], totalAffected: 0 };
+  const probe = { theme: region.theme, size: Number(nextSize) };
+  const decorIds = Object.values(region.decor || {})
+    .filter(d => isCellForbidden(probe, d.x, d.y, config))
+    .map(d => d.id);
+  const plantIds = Object.values(region.plants || {})
+    .filter(p => isCellForbidden(probe, p.x, p.y, config))
+    .map(p => p.id);
+  return { nextSize: probe.size, decorIds, plantIds, totalAffected: decorIds.length + plantIds.length };
+}
+
+export function findNearestFreeCell(region, size, fromX, fromY, ignorePlantId, config) {
+  const probe = { theme: region.theme, size };
+  const candidates = [];
+  for (let x = 0; x < size; x++) {
+    for (let y = 0; y < size; y++) {
+      if (isCellForbidden(probe, x, y, config)) continue;
+      if (isCellOccupied(region, x, y, ignorePlantId)) continue;
+      candidates.push({
+        x,
+        y,
+        dist: Math.abs(x - Number(fromX)) + Math.abs(y - Number(fromY)),
+        depth: x + y
+      });
+    }
+  }
+  candidates.sort((a, b) => a.dist - b.dist || a.depth - b.depth || a.x - b.x || a.y - b.y);
+  return candidates[0] ? { x: candidates[0].x, y: candidates[0].y } : null;
+}
+
+// 23. 擴地至 nextSize 時，自動收回落入新禁區的裝飾／已成熟植物至原擁有者背包，並就近移位成長中植物
+export function applyForbiddenExpansionRecall({ region, nextSize, usersByUid, config, nowMs, resolvePlantEvalState }) {
+  const probe = { theme: region.theme, size: Number(nextSize) };
+  const recalledDecor = [];
+  const recalledPlants = [];
+  const relocatedPlants = [];
+  const clearedDeadPlants = [];
+  const touchedUids = new Set();
+  const regionId = region.id || region.gardenId;
+  const items = region.items || region;
+
+  for (const dec of Object.values(items.decor || {})) {
+    if (!isCellForbidden(probe, dec.x, dec.y, config)) continue;
+    const owner = usersByUid?.[dec.placedBy];
+    if (owner) {
+      owner.backpack = normalizeBackpack(owner.backpack);
+      owner.backpack.decor[dec.itemId] = (owner.backpack.decor[dec.itemId] || 0) + 1;
+      owner.updatedAt = nowMs;
+      touchedUids.add(owner.uid);
+    }
+    delete items.decor[dec.id];
+    recalledDecor.push({ id: dec.id, itemId: dec.itemId, ownerUid: dec.placedBy, x: dec.x, y: dec.y });
+  }
+
+  for (const pl of Object.values(items.plants || {})) {
+    if (!isCellForbidden(probe, pl.x, pl.y, config)) continue;
+    const ev = resolvePlantEvalState(pl);
+    if (pl.limited || ev?.stage === 'grown') {
+      const owner = usersByUid?.[pl.plantedBy];
+      if (owner) {
+        owner.backpack = normalizeBackpack(owner.backpack);
+        owner.backpack.plants[pl.id] = {
+          id: pl.id,
+          speciesId: pl.speciesId,
+          plantedBy: pl.plantedBy,
+          plantedDay: pl.plantedDay,
+          plantedAt: pl.plantedAt,
+          requiredDays: pl.requiredDays,
+          limited: Boolean(pl.limited),
+          finalStage: 'grown',
+          hadWilt: Boolean(ev?.hadWilt),
+          finalLevel: 5,
+          flipped: Boolean(pl.flipped),
+          frozen: null,
+          month: region.month,
+          originGardenId: regionId
+        };
+        owner.updatedAt = nowMs;
+        touchedUids.add(owner.uid);
+      }
+      delete items.plants[pl.id];
+      recalledPlants.push({ id: pl.id, speciesId: pl.speciesId, ownerUid: pl.plantedBy, x: pl.x, y: pl.y });
+    } else if (ev?.stage === 'dead') {
+      delete items.plants[pl.id];
+      clearedDeadPlants.push({ id: pl.id, speciesId: pl.speciesId, ownerUid: pl.plantedBy, x: pl.x, y: pl.y });
+    } else {
+      const free = findNearestFreeCell({ ...items, theme: region.theme }, probe.size, pl.x, pl.y, pl.id, config);
+      if (free) {
+        const from = { x: pl.x, y: pl.y };
+        pl.x = free.x;
+        pl.y = free.y;
+        relocatedPlants.push({ id: pl.id, speciesId: pl.speciesId, from, to: free });
+      }
+    }
+  }
+
+  return { recalledDecor, recalledPlants, relocatedPlants, clearedDeadPlants, touchedUids: Array.from(touchedUids) };
 }

@@ -43,12 +43,12 @@ HEADERS = {
         "limited_seeds_json",
         "milestones_json",
         "dex_json",
-        "last_card_style",
         "makeup_days_json",
         "created_at",
         "updated_at",
-        "bg_themes_json",
+        "unlocked_bg_themes_json",
         "backpack_json",
+        "group_state_json",
     ],
     "groups": [
         "group_id",
@@ -64,6 +64,7 @@ HEADERS = {
         "makeup_days_json",
         "created_at",
         "updated_at",
+        "peak_member_count",
     ],
     "gardens": [
         "garden_id",
@@ -84,7 +85,7 @@ HEADERS = {
 
 NUMBER_COLS = {
     "users": {"energy", "pity", "streak_count", "streak_prev_count", "created_at", "updated_at"},
-    "groups": {"created_at", "updated_at"},
+    "groups": {"created_at", "updated_at", "peak_member_count"},
     "gardens": {"size", "expansions", "created_at", "updated_at"},
     "essays": set(),
 }
@@ -374,6 +375,15 @@ function makeMockGasEnv({ withContentService = false } = {}) {
         releaseLock: () => { locked = false; }
       })
     },
+    CacheService: (() => {
+      const store = new Map();
+      return {
+        getScriptCache: () => ({
+          get: (k) => (store.has(k) ? store.get(k) : null),
+          put: (k, v) => { store.set(k, String(v)); }
+        })
+      };
+    })(),
     SpreadsheetApp: {
       openById: (id) => {
         assert.equal(id, gas.SPREADSHEET_ID);
@@ -516,7 +526,7 @@ eq(
   'bgThemes mismatch'
 );
 eq(gas.HEADERS.users.length, 23, 'users must have 23 cols');
-eq(gas.HEADERS.groups.length, 13, 'groups must have 13 cols');
+eq(gas.HEADERS.groups.length, 14, 'groups must have 14 cols');
 eq(gas.HEADERS.gardens.length, 12, 'gardens must have 12 cols');
 
 // 14 shared pure functions
@@ -525,10 +535,14 @@ for (const ts of [Date.UTC(2026, 10, 19, 19, 59), Date.UTC(2026, 10, 19, 20, 0),
     eq(gas.getGameDayKey(ts, tz, 4), eng.getGameDayKey(ts, tz, 4), `getGameDayKey(${ts},${tz})`);
   }
 }
-for (const dk of ['2026-11-30', '2026-02-28', '2024-02-29', '2026-12-31']) {
+for (const dk of ['2026-11-27', '2026-11-28', '2026-11-30', '2026-02-26', '2026-02-28', '2024-02-29', '2026-12-31']) {
   eq(gas.addDays(dk, 1), eng.addDays(dk, 1), `addDays(${dk},1)`);
   eq(gas.addDays(dk, -2), eng.addDays(dk, -2), `addDays(${dk},-2)`);
   eq(gas.isLastDayOfMonth(dk), eng.isLastDayOfMonth(dk), `isLastDayOfMonth(${dk})`);
+  eq(gas.isThemeVoteWindowOpen(dk), eng.isThemeVoteWindowOpen(dk), `isThemeVoteWindowOpen(${dk})`);
+}
+for (const m of [1, 2, 3, 4, 5]) {
+  eq(gas.getDailySeedCap({ memberUids: Array(m).fill('u') }, fileCfg), eng.getDailySeedCap({ memberUids: Array(m).fill('u') }, fileCfg), `getDailySeedCap(${m})`);
 }
 for (const txt of ['', '十個字測試這是一篇中文', 'Hello world 2026! 你好嗎？', "don't stop 123 中文"]) {
   eq(gas.countEssayWords(txt), eng.countEssayWords(txt), `countEssayWords(${txt})`);
@@ -662,6 +676,27 @@ for (const [dec, reg, curM, uid] of [
 ]) {
   eq(gas.canStoreDecor(dec, reg, curM, uid), eng.canStoreDecor(dec, reg, curM, uid), `canStoreDecor(${reg.status},${reg.month})`);
 }
+for (const w of [0, 10, 55, 100, 5000]) {
+  eq(gas.calcOverflowEnergy(w, fileCfg), eng.calcOverflowEnergy(w, fileCfg), `calcOverflowEnergy(${w})`);
+}
+for (const obj of [
+  { type: 'personal', memberUids: ['u1'] },
+  { type: 'group', memberUids: ['u1'] },
+  { type: 'group', memberUids: ['u1', 'u2'] },
+  { ownerType: 'group', memberUids: ['u1'] }
+]) {
+  eq(gas.isGroupSoloRestricted(obj), eng.isGroupSoloRestricted(obj), 'isGroupSoloRestricted');
+}
+for (const [ot, ex, pk] of [
+  ['personal', 0, 1], ['personal', 3, 1], ['personal', 4, 1],
+  ['group', 0, 1], ['group', 1, 3], ['group', 2, 5], ['group', 3, 5]
+]) {
+  eq(gas.getExpansionCost(ot, ex, pk, fileCfg), eng.getExpansionCost(ot, ex, pk, fileCfg), `getExpansionCost(${ot},${ex},${pk})`);
+}
+eq(gas.getUserGroupSeedsUsedToday({ groupSeedDay: '2026-11-20', groupSeedsToday: 2 }, '2026-11-20'),
+   eng.getUserGroupSeedsUsedToday({ groupSeedDay: '2026-11-20', groupSeedsToday: 2 }, '2026-11-20'), 'getUserGroupSeedsUsedToday');
+eq(gas.canCreateGroupToday({ lastLeftGroupDay: '2026-11-20' }, '2026-11-20'),
+   eng.canCreateGroupToday({ lastLeftGroupDay: '2026-11-20' }, '2026-11-20'), 'canCreateGroupToday same day');
 console.log('[TC-S05] PASSED');
 
 // ----------------------------------------------------------------------------
@@ -727,7 +762,15 @@ fail('bootstrap', a1.sessionToken, {}, 'AUTH_INVALID');
 const boot2 = ok('bootstrap', a2.sessionToken, {});
 eq(boot2.user.uid, 'u_test_alpha', 'device 2 still valid forever');
 
-const tokA = a2.sessionToken;
+// Login 10+ times verifies LRU cap on sessionHashes (keeps latest 10)
+for (let li = 0; li < 11; li++) {
+  ok('auth', '', { username: 'u_test_alpha', password: 'pw12' });
+}
+const hashesAfter11 = JSON.parse(mock.sheets.users.rows[1][3]);
+eq(hashesAfter11.length, 10, 'sessionHashes capped at LRU 10 entries');
+// Renew a2 so tokA below stays valid if needed; reset tokA to latest
+const aLatest = ok('auth', '', { username: 'U_TEST_ALPHA', password: 'pw12' });
+const tokA = aLatest.sessionToken;
 
 // (4) Essays column 21+ @ format verification
 for (let i = 1; i <= 20; i++) {
@@ -879,7 +922,7 @@ fail('makeUpYesterday', tokB, { content: '能量不足補寫測試超過十個�
 uRowB[7] = 500;
 
 // (11) Group flow: createGroup, joinGroup, private essay, reactions, former member retention, month rollover, vote, snapshot
-mock.setNowMs(Date.UTC(2026, 10, 29, 6, 0, 0)); // 2026-11-29 (not last day)
+mock.setNowMs(Date.UTC(2026, 10, 27, 6, 0, 0)); // 2026-11-27 (outside 3-day vote window)
 const grpRes = ok('createGroup', tokA, { name: '晨光共筆團', theme: 'forest' });
 eq(grpRes.group.memberUids, ['u_test_alpha'], 'no fake user_friend_1');
 eq(grpRes.garden.size, 6, 'group 6x6');
@@ -901,14 +944,17 @@ ok('setReaction', tokB, { essayId: gPub.essay.id, dayKey: gPub.essay.dayKey, aut
 
 const bootBGrp = ok('bootstrap', tokB, {});
 assert.ok(!JSON.stringify(bootBGrp).includes('團體內的私密隨筆'), 'B cannot see A private essay');
-eq(bootBGrp.groupDays['2026-11-29'].seedsGiven, 2, 'private essay still counts toward group seedsGiven');
+eq(bootBGrp.groupDays['2026-11-27'].seedsGiven, 2, 'private essay still counts toward group seedsGiven');
 
 // TC-R10 cross-user permissions
 fail('updateEssay', tokB, { essayId: gPub.essay.id, dayKey: gPub.essay.dayKey, authorUid: 'u_test_alpha', content: '篡改' }, 'FORBIDDEN');
 fail('removeDecor', tokB, { gardenId: activePersonalId, decorId: 'any' }, 'FORBIDDEN');
 
-// Month vote on 2026-11-29 fails; on 2026-11-30 succeeds; rollover on 2026-12-31 resolves 2026-12 & opens 2027-01!
+// Month vote on 2026-11-27 fails; on 2026-11-28 (last 3 days) & 2026-11-30 succeeds; rollover on 2026-12-31 resolves 2026-12 & opens 2027-01!
 fail('castThemeVote', tokA, { groupId: grpRes.group.groupId, theme: 'oasis' }, 'VALIDATION_ERROR');
+mock.setNowMs(Date.UTC(2026, 10, 28, 6, 0, 0)); // 2026-11-28 (3rd-to-last day)
+const vote28 = ok('castThemeVote', tokA, { groupId: grpRes.group.groupId, theme: 'forest' });
+eq(vote28.themeVoteMonth, '2026-12', 'vote window opens 3 days before month end');
 mock.setNowMs(Date.UTC(2026, 10, 30, 6, 0, 0)); // 2026-11-30 last day
 const voteRes = ok('castThemeVote', tokA, { groupId: grpRes.group.groupId, theme: 'oasis' });
 eq(voteRes.themeVoteMonth, '2026-12', 'vote month 2026-12');
@@ -920,20 +966,29 @@ eq(decGarden.month, '2026-12', 'auto rolled to 2026-12');
 eq(decGarden.theme, 'oasis', 'winning vote theme oasis preserved even when landing on 12-31');
 eq(rolled.group.themeVoteMonth, '2027-01', '2027-01 vote opened after 2026-12 resolved');
 
-// Plant in group by A, then A leaves -> snapshot readonly, B retains A's history & name, last member leaves -> group archived
+// Plant in group by A (uses groupSeeds, rejects personal seeds), also test stored group backpack plant purged on leaveGroup!
 uRowB[7] = 500;
 const uRowA = mock.sheets.users.rows.find((r) => r[0] === 'u_test_alpha');
-uRowA[13] = JSON.stringify({ fb_c1: 1 });
+fail('plantSeed', tokA, { gardenId: decGarden.gardenId, speciesId: 'fb_c1', x: 3, y: 3 }, 'SEED_NOT_FOUND'); // only in personal seeds
+uRowA[22] = JSON.stringify({ seeds: { fb_c1: 1 }, seedDay: '', seedsToday: 0, lastLeftDay: '' });
 ok('plantSeed', tokA, { gardenId: decGarden.gardenId, speciesId: 'fb_c1', x: 3, y: 3 });
+// Seed an unplaced stored plant from decGarden + a personal plant in uA's backpack to verify leaveGroup purges only group plant
+const bpBeforeLeave = JSON.parse(uRowA[21]);
+bpBeforeLeave.plants.bp_grp_drop = { id: 'bp_grp_drop', speciesId: 'fb_c1', month: '2026-12', originGardenId: decGarden.gardenId };
+bpBeforeLeave.plants.bp_pers_keep = { id: 'bp_pers_keep', speciesId: 'fb_c1', month: '2026-11', originGardenId: activePersonalId };
+uRowA[21] = JSON.stringify(bpBeforeLeave);
 
 const leaveA = ok('leaveGroup', tokA, { newPersonalTheme: 'flowerbed' });
 eq(leaveA.snapshotGarden.status, 'snapshot', 'snapshot created');
+const bpAfterLeave = JSON.parse(uRowA[21]);
+eq(Boolean(bpAfterLeave.plants.bp_grp_drop), false, 'unplaced group backpack plant purged on leaveGroup');
+eq(Boolean(bpAfterLeave.plants.bp_pers_keep), true, 'personal backpack plant retained on leaveGroup');
 fail('buyAndPlaceDecor', tokA, { gardenId: leaveA.snapshotGarden.gardenId, itemId: 'dec_lantern', x: 0, y: 0 }, 'READ_ONLY_GARDEN');
 
 const bootBAfterLeave = ok('bootstrap', tokB, {});
 eq(bootBAfterLeave.group.formerMemberUids, ['u_test_alpha'], 'A recorded in formerMemberUids');
 eq(bootBAfterLeave.memberDirectory['u_test_alpha'], '星光旅人', 'B still sees A displayName');
-eq(bootBAfterLeave.groupDays['2026-11-29'].seedsGiven, 2, 'B still retains A groupDays contribution');
+eq(bootBAfterLeave.groupDays['2026-11-27'].seedsGiven, 2, 'B still retains A groupDays contribution');
 
 ok('leaveGroup', tokB, { newPersonalTheme: 'oasis' });
 const grpRow = mock.sheets.groups.rows.find((r) => r[0] === grpRes.group.groupId);
@@ -959,7 +1014,7 @@ mock.setNowMs(Date.UTC(2027, 0, 2, 6, 0, 0)); // 2027-01-02
 const newPer = ok('startNewMonthGarden', tokA, { theme: 'forest' });
 eq(newPer.garden.month, '2027-01', 'personal startNewMonthGarden');
 
-// Forbidden placement in GAS L2: forest 5x5 (4,4) rejected for plant/decor/move; pre-existing item on 8x8 (0,5) remains movable OUT after expanding to 9x9
+// Forbidden placement + auto-recall/relocation in GAS L2: forest 8x8 -> 9x9 relocates growing plant on (0,5) to nearest free valid cell, and recalls decor/grown plant to owner backpack
 uRowA[7] = 2000;
 uRowA[13] = JSON.stringify({ fb_c1: 3 });
 fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: 'fb_c1', x: 4, y: 4 }, 'VALIDATION_ERROR');
@@ -968,9 +1023,11 @@ const okForestPlant = ok('plantSeed', tokA, { gardenId: newPer.garden.gardenId, 
 fail('moveGridItem', tokA, { gardenId: newPer.garden.gardenId, kind: 'plant', itemId: okForestPlant.plant.id, newX: 4, newY: 4 }, 'VALIDATION_ERROR');
 for (let s = 6; s <= 8; s++) ok('expandGarden', tokA, { gardenId: newPer.garden.gardenId });
 ok('moveGridItem', tokA, { gardenId: newPer.garden.gardenId, kind: 'plant', itemId: okForestPlant.plant.id, newX: 0, newY: 5 });
-ok('expandGarden', tokA, { gardenId: newPer.garden.gardenId }); // now 9x9: (0,5) is newly forbidden
+const exp9 = ok('expandGarden', tokA, { gardenId: newPer.garden.gardenId }); // now 9x9: (0,5) is newly forbidden -> growing plant relocated
+assert.equal(exp9.recallSummary.relocatedPlants.length, 1, 'growing plant at (0,5) auto-relocated on 9x9 expansion');
+assert.ok(exp9.garden.items.plants[okForestPlant.plant.id].x !== 0 || exp9.garden.items.plants[okForestPlant.plant.id].y !== 5, 'relocated off (0,5)');
 fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: 'fb_c1', x: 8, y: 8 }, 'VALIDATION_ERROR');
-ok('moveGridItem', tokA, { gardenId: newPer.garden.gardenId, kind: 'plant', itemId: okForestPlant.plant.id, newX: 0, newY: 4 }); // moving OUT allowed
+fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: 'fb_c1', x: 0, y: 5 }, 'VALIDATION_ERROR');
 
 // (12) Extra L2 boundary & domain coverage: strict int, seedBagCap=30, lim_7 streak, rejoin formerMember, dual-tz, >100 row flush
 fail('plantSeed', tokA, { gardenId: newPer.garden.gardenId, speciesId: Object.keys(ok('bootstrap', tokA, {}).user.seeds)[0], x: null, y: 0 }, 'OUT_OF_BOUNDS');
@@ -1084,35 +1141,33 @@ oldHistRow[colH2] = JSON.stringify([{
 }]);
 eq(ok('bootstrap', uH1.sessionToken, { essayMonthsLimit: 2 }).hasMoreEssayHistory, true, 'detects teammate old public essays');
 
-// (16) 雲端背景主題 buyBgTheme / setBgTheme 與第 22 欄白箱
+// (16) 雲端背景主題 buyBgTheme 與第 22 欄 unlocked_bg_themes_json 白箱（伺服器僅存已解鎖陣列，套用狀態由前端管理）
 const uBg = ok('auth', '', { username: 'u_test_bg', password: 'pw12', timezone: 'Asia/Taipei' });
 const uBgRow = mock.sheets.users.rows.find((r) => r[0] === 'u_test_bg');
 uBgRow[7] = 100;
 const bootBgInit = ok('bootstrap', uBg.sessionToken, {});
 eq(bootBgInit.user.unlockedBgThemes, ['morning'], 'init unlockedBgThemes');
-eq(bootBgInit.user.activeBgTheme, 'morning', 'init activeBgTheme');
+eq(bootBgInit.user.activeBgTheme, undefined, 'server user DTO does not store activeBgTheme');
 
 fail('buyBgTheme', uBg.sessionToken, { themeId: 'no_such' }, 'NOT_FOUND');
 const buySunset = ok('buyBgTheme', uBg.sessionToken, { themeId: 'sunset' });
 eq(buySunset.alreadyOwned, false, 'first buy sunset');
 eq(buySunset.energy, 50, 'sunset costs 50');
 eq(buySunset.unlockedBgThemes, ['morning', 'sunset'], 'sunset unlocked');
-eq(buySunset.activeBgTheme, 'sunset', 'sunset activated');
-eq(JSON.parse(uBgRow[21]), { unlocked: ['morning', 'sunset'], active: 'sunset' }, 'col 22 persisted');
+eq(buySunset.activeBgTheme, undefined, 'buyBgTheme returns unlocked list only');
+eq(JSON.parse(uBgRow[20]), ['morning', 'sunset'], 'col 21 persisted array');
 
 const buyAgain = ok('buyBgTheme', uBg.sessionToken, { themeId: 'sunset' });
 eq(buyAgain.alreadyOwned, true, 'rebuy alreadyOwned=true');
 eq(buyAgain.energy, 50, 'rebuy does not charge');
 
 fail('buyBgTheme', uBg.sessionToken, { themeId: 'rain' }, 'INSUFFICIENT_ENERGY');
-fail('setBgTheme', uBg.sessionToken, { themeId: 'night' }, 'FORBIDDEN');
-fail('setBgTheme', uBg.sessionToken, { themeId: 'invalid_id' }, 'VALIDATION_ERROR');
+fail('setBgTheme', uBg.sessionToken, { themeId: 'morning' }, 'VALIDATION_ERROR');
 
-const swMorning = ok('setBgTheme', uBg.sessionToken, { themeId: 'morning' });
-eq(swMorning.activeBgTheme, 'morning', 'switched to morning');
-const bootBgAfter = ok('bootstrap', uBg.sessionToken, {});
-eq(bootBgAfter.user.unlockedBgThemes, ['morning', 'sunset'], 'bootstrap keeps unlockedBgThemes');
-eq(bootBgAfter.user.activeBgTheme, 'morning', 'bootstrap keeps activeBgTheme');
+// 相容舊格式 { unlocked, active } 欄位平滑讀取並在下次寫回轉為陣列
+uBgRow[20] = JSON.stringify({ unlocked: ['morning', 'sunset', 'rain'], active: 'rain' });
+const bootBgLegacy = ok('bootstrap', uBg.sessionToken, {});
+eq(bootBgLegacy.user.unlockedBgThemes, ['morning', 'sunset', 'rain'], 'legacy object col 22 normalized to unlocked array');
 
 // (17) 背包進化（植物收回／限同月原島擺放、裝飾當月可收回／非當月僅移除或免費擺放、col 23 持久化）
 mock.setNowMs(Date.UTC(2026, 10, 10, 6, 0, 0)); // 2026-11-10
@@ -1129,7 +1184,7 @@ ok('flipGridItem', uBp.sessionToken, { gardenId: gNov.gardenId, kind: 'plant', i
 const stPlantRes = ok('storePlant', uBp.sessionToken, { gardenId: gNov.gardenId, plantId: bpLim.plant.id });
 eq(stPlantRes.backpack.plants[bpLim.plant.id].month, '2026-11', 'stored plant records month');
 eq(stPlantRes.backpack.plants[bpLim.plant.id].originGardenId, gNov.gardenId, 'stored plant records originGardenId');
-eq(JSON.parse(uBpRow[22]).plants[bpLim.plant.id].flipped, true, 'col 23 persisted stored plant with flipped');
+eq(JSON.parse(uBpRow[21]).plants[bpLim.plant.id].flipped, true, 'col 22 persisted stored plant with flipped');
 
 const dCur = ok('buyAndPlaceDecor', uBp.sessionToken, { gardenId: gNov.gardenId, itemId: 'dec_bench', x: 1, y: 0 });
 const stDecorRes = ok('storeDecor', uBp.sessionToken, { gardenId: gNov.gardenId, decorId: dCur.decor.id });
@@ -1145,12 +1200,40 @@ eq(uBpRow[7], 450, 'placeStoredDecor is free (only initial buy cost 50 deducted)
 fail('storeDecor', uBp.sessionToken, { gardenId: gNov.gardenId, decorId: plNovDecor.decor.id }, 'VALIDATION_ERROR');
 ok('removeDecor', uBp.sessionToken, { gardenId: gNov.gardenId, decorId: plNovDecor.decor.id });
 
-// 驗證同月份不同島（個人 12 月 vs 團體 12 月）植物不可跨島
+// 驗證同月份不同島（個人 12 月 vs 團體 12 月）植物不可跨島 + 1人團僅可寫隨筆（不可建設），2人團才開放 + 退團銷毀團體種子 & 當日建團冷卻 & 冪等鍵 & 跨月攔截
 const grpDec = ok('createGroup', uBp.sessionToken, { name: '同月不跨島測試團', theme: 'flowerbed' }).garden;
+uBpRow[7] = 1000;
 uBpRow[14] = JSON.stringify({ lim_30: 1 });
+// 1 人團僅開放寫隨筆進 groupSeeds，禁止種植／買裝飾／擴地
+fail('plantSeed', uBp.sessionToken, { gardenId: grpDec.gardenId, speciesId: 'lim_30', x: 1, y: 1, isLimited: true }, 'GROUP_SOLO_RESTRICTED');
+fail('buyAndPlaceDecor', uBp.sessionToken, { gardenId: grpDec.gardenId, itemId: 'dec_bench', x: 0, y: 0 }, 'GROUP_SOLO_RESTRICTED');
+fail('expandGarden', uBp.sessionToken, { gardenId: grpDec.gardenId }, 'GROUP_SOLO_RESTRICTED');
+const soloEssay = ok('submitEssay', uBp.sessionToken, { content: '單人團體期間只能寫隨筆把種子存進團體種子袋喔', clientMutationId: 'mut_bp_solo_1' });
+eq(soloEssay.result.rewardType, 'seed', 'solo group still earns seed');
+eq(Object.keys(soloEssay.user.groupSeeds).length, 1, 'solo group seed stored in groupSeeds');
+eq(soloEssay.user.seeds.fb_c1, 1, 'personal seed bag untouched by group essay');
+// 重送同一個 clientMutationId -> 回傳快取結果不重複新增隨筆
+const soloEssayDup = ok('submitEssay', uBp.sessionToken, { content: '單人團體期間只能寫隨筆把種子存進團體種子袋喔', clientMutationId: 'mut_bp_solo_1' });
+eq(soloEssayDup.essay.id, soloEssay.essay.id, 'idempotent clientMutationId returned exact same essay');
+
+// 第 2 人加入解鎖團體建設 -> 第 3 人加入提升 peakMemberCount=3 並離開 -> 仍依最高 3 人計價 (300)
+const uBp2 = ok('auth', '', { username: 'u_test_bp2', password: 'pw12', timezone: 'Asia/Taipei' });
+const uBp3 = ok('auth', '', { username: 'u_test_bp3', password: 'pw12', timezone: 'Asia/Taipei' });
+const grpCodeBp = ok('bootstrap', uBp.sessionToken, {}).group.inviteCode;
+ok('joinGroup', uBp2.sessionToken, { inviteCode: grpCodeBp });
+const join3 = ok('joinGroup', uBp3.sessionToken, { inviteCode: grpCodeBp });
+eq(join3.group.peakMemberCount, 3, 'peakMemberCount reaches 3');
+ok('leaveGroup', uBp3.sessionToken, { newPersonalTheme: 'oasis' });
+fail('createGroup', uBp3.sessionToken, { name: '同日再建團', theme: 'forest' }, 'VALIDATION_ERROR');
 const gDecLim = ok('plantSeed', uBp.sessionToken, { gardenId: grpDec.gardenId, speciesId: 'lim_30', x: 1, y: 1, isLimited: true });
 ok('storePlant', uBp.sessionToken, { gardenId: grpDec.gardenId, plantId: gDecLim.plant.id });
 fail('placeStoredPlant', uBp.sessionToken, { gardenId: gDec.gardenId, plantId: gDecLim.plant.id, x: 1, y: 1 }, 'VALIDATION_ERROR');
+const grpExp = ok('expandGarden', uBp.sessionToken, { gardenId: grpDec.gardenId });
+eq(grpExp.energy, soloEssay.user.energy - 300, 'group expansion uses peakMemberCount=3 cost 300 even after uBp3 left');
+
+// 跨月未重載 submitEssay -> 攔截 MONTH_ROLLED_OVER，不寫入上個月花園
+mock.setNowMs(Date.UTC(2027, 0, 5, 6, 0, 0)); // 2027-01-05 (active gardens still 2026-12)
+fail('submitEssay', uBp.sessionToken, { content: '跨過換月邊界未重載頁面送出隨筆應該被攔截喔' }, 'MONTH_ROLLED_OVER');
 
 assert.equal(mock.isLocked(), false, 'script lock released at end');
 
@@ -1201,7 +1284,7 @@ const fileCfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'config', 'game-co
 const fileCat = JSON.parse(fs.readFileSync(path.join(rootDir, 'config', 'catalog.json'), 'utf8'));
 const { createMemoryStorage } = await import('./src/store.js');
 const { CloudClient, SESSION_STORAGE_KEY } = await import('./src/cloud-client.js');
-const { CloudGardenStore, CLOUD_STATE_STORAGE_KEY, CARD_STYLE_STORAGE_KEY } = await import('./src/cloud-store.js');
+const { CloudGardenStore, CLOUD_STATE_STORAGE_KEY, USER_PREFS_STORAGE_KEY } = await import('./src/cloud-store.js');
 
 const eq = (a, b, msg) => assert.deepStrictEqual(a, b, msg);
 
@@ -1322,20 +1405,70 @@ const newName = await storeA.updateDisplayName('  雲端漫遊者  ');
 eq(newName, '雲端漫遊者', 'trimmed displayName');
 eq(storeA.getMemberDisplayName('u_test_p3b_a'), '雲端漫遊者', 'getMemberDisplayName updated');
 
-// submitEssay & 便條紙偏好同步至 essay_garden_card_style_v1
+// submitEssay & 便條紙偏好以 uid 隔離同步至 unified USER_PREFS_STORAGE_KEY（不存伺服器 users 表）
 const sub1 = await storeA.submitEssay('第一篇雲端隨筆超過十個中文字測試', true, 'u_test_p3b_a', 'card5');
 eq(sub1.result.rewardType, 'seed', 'essay 1 gets seed');
 eq(storeA.currentGarden().days['2026-11-20'].seedsGiven, 1, 'app.js reads personal garden.days[today].seedsGiven (L6 regression)');
 eq(storeA.currentUser().days['2026-11-20'].seedsGiven, 1, 'personal seedsGiven derived from essays (L6 regression)');
-eq(storageA.getItem(CARD_STYLE_STORAGE_KEY), 'card5', 'card5 synced to localStorage');
+eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'].cardStyle, 'card5', 'card5 synced per-uid to USER_PREFS_STORAGE_KEY');
 eq(storeA.getCarouselEssays().length, 1, 'carousel has 1 essay');
 assert.equal(storeA.currentUser().dex[sub1.result.seedSpeciesId], true, 'dex mapped to boolean object');
 
 // updateEssayContent（無須顯式傳入 dayKey/authorUid 亦能自動定位）
 const upd1 = await storeA.updateEssayContent(sub1.essay.id, '修改後的隨筆文字總共十四個字', true, 'card6');
 eq(upd1.wordCount, 14, 'updated wordCount 14');
-eq(storageA.getItem(CARD_STYLE_STORAGE_KEY), 'card6', 'card6 synced on edit');
+eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'].cardStyle, 'card6', 'card6 synced per-uid on edit');
 eq(storeA.currentUser().days['2026-11-20'].words, 14, 'userDays words updated');
+
+// 同一裝置多帳號偏好完全隔離 + 過期雲端快取淘汰 + AUTH_INVALID 立即清空快取
+const sharedStorage = createMemoryStorage();
+const storeShared1 = new CloudGardenStore(fileCfg, fileCat, {
+  gasWebAppUrl: 'https://script.google.com/macros/s/MOCK_EXEC/exec',
+  storage: sharedStorage,
+  fetchImpl: backend.fetchImpl
+});
+await storeShared1.authenticate('u_test_p3b_a', 'pw1234', 'Asia/Taipei');
+storeShared1.setPreferredCardStyle('card4');
+storeShared1.setBgTheme('sunset');
+await storeShared1.logout();
+const storeShared2 = new CloudGardenStore(fileCfg, fileCat, {
+  gasWebAppUrl: 'https://script.google.com/macros/s/MOCK_EXEC/exec',
+  storage: sharedStorage,
+  fetchImpl: backend.fetchImpl
+});
+await storeShared2.authenticate('u_test_p3b_b', 'pw1234', 'Asia/Taipei');
+eq(storeShared2.getPreferredCardStyle(), 'card1', 'same-device user B does not inherit user A cardStyle');
+eq(storeShared2.getActiveBgTheme(), 'morning', 'same-device user B does not inherit user A activeBgTheme');
+storeShared2.setPreferredCardStyle('card7');
+
+// 超過 30 天的雲端快取啟動時自動作廢
+const cachedRaw = JSON.parse(sharedStorage.getItem(CLOUD_STATE_STORAGE_KEY));
+cachedRaw.cachedAt = Date.now() - 31 * 86400 * 1000;
+sharedStorage.setItem(CLOUD_STATE_STORAGE_KEY, JSON.stringify(cachedRaw));
+const storeExpired = new CloudGardenStore(fileCfg, fileCat, {
+  gasWebAppUrl: 'https://script.google.com/macros/s/MOCK_EXEC/exec',
+  storage: sharedStorage,
+  fetchImpl: backend.fetchImpl
+});
+eq(storeExpired.hasHydratedCache, false, 'expired 31-day cloud cache discarded on boot');
+eq(sharedStorage.getItem(CLOUD_STATE_STORAGE_KEY), null, 'expired cloud cache removed from storage');
+
+// AUTH_INVALID 立即清除 session 與雲端快取（保留偏好隔離）
+const storeAuthInv = new CloudGardenStore(fileCfg, fileCat, {
+  gasWebAppUrl: 'https://script.google.com/macros/s/MOCK_EXEC/exec',
+  storage: sharedStorage,
+  fetchImpl: backend.fetchImpl
+});
+await storeAuthInv.authenticate('u_test_p3b_b', 'pw1234', 'Asia/Taipei');
+assert.ok(sharedStorage.getItem(CLOUD_STATE_STORAGE_KEY), 'cache populated after auth');
+backend.setInterceptNext(async () => ({
+  ok: true,
+  status: 200,
+  text: async () => JSON.stringify({ ok: false, serverTimeMs: Date.now(), code: 'AUTH_INVALID', message: 'expired' })
+}));
+await assert.rejects(() => storeAuthInv.syncBootstrap(), (err) => err.code === 'AUTH_INVALID');
+eq(sharedStorage.getItem(CLOUD_STATE_STORAGE_KEY), null, 'AUTH_INVALID clears cached cloud state on shared device');
+eq(storeAuthInv.state.isPlaceholder, true, 'AUTH_INVALID resets store to placeholder');
 
 // setEssayReaction 樂觀更新（0ms 立即生效）與失敗自動回滾（TC-E04）
 let resolveDelayedReaction;
@@ -1447,7 +1580,8 @@ await storeB.authenticate('u_test_p3b_b', 'pw1234', 'Asia/Taipei');
 await storeB.updateDisplayName('森林夥伴B');
 await storeB.joinGroupByCode(grpCreated.inviteCode);
 await storeB.submitEssay('森林夥伴在團體寫下的公開隨筆滿十字', false);
-const bSeed = Object.keys(storeB.currentUser().seeds)[0];
+const bSeed = Object.keys(storeB.currentUser().groupSeeds)[0];
+assert.ok(bSeed, 'group essay granted seed into groupSeeds');
 const bPlant = await storeB.plantSeed(bSeed, 1, 1, false);
 
 // B 退團 -> B 擁有唯讀 snapshot，A 仍能從 memberDirectory 與 garden.members 查到 B 的暱稱「森林夥伴B」
@@ -1468,6 +1602,7 @@ backend.sheets.essays.rows.push(['2026-08-10', JSON.stringify([{
 const callsBeforeAug = backend.calls.filter((c) => c.action === 'getEssaysByMonth').length;
 const augEssays1 = await storeA.ensureEssayMonthLoaded('2026-08');
 eq(augEssays1.length, 1, 'loaded 1 Aug essay');
+eq(storeA.state.hasMoreEssayHistory, false, 'ensureEssayMonthLoaded syncs hasMoreEssayHistory=false when no older months exist');
 const augEssays2 = await storeA.ensureEssayMonthLoaded('2026-08');
 eq(augEssays2.length, 1, 'cached 1 Aug essay');
 const callsAfterAug = backend.calls.filter((c) => c.action === 'getEssaysByMonth').length;
@@ -1508,37 +1643,41 @@ const storeADev2 = new CloudGardenStore(fileCfg, fileCat, {
   fetchImpl: backend.fetchImpl
 });
 await storeADev2.authenticate('u_test_p3b_a', 'pw1234', 'Asia/Taipei');
-eq(storeADev2.getUnlockedBgThemes(), ['morning', 'sunset'], 'dev2 synced unlockedBgThemes');
-eq(storeADev2.getActiveBgTheme(), 'sunset', 'dev2 synced activeBgTheme');
+eq(storeADev2.getUnlockedBgThemes(), ['morning', 'sunset'], 'dev2 synced unlockedBgThemes from server');
+eq(storeADev2.getActiveBgTheme(), 'morning', 'dev2 has independent client-side session activeBgTheme');
 
-let resolveDelayedBg;
-backend.setInterceptNext((reqBody) => new Promise((resolve) => {
-  resolveDelayedBg = () => {
-    const out = gas.doPost({ postData: { contents: JSON.stringify(reqBody) } });
-    resolve({ ok: true, status: 200, text: async () => out.getContent() });
-  };
-}));
-const swPromise = storeA.setBgTheme('morning');
-eq(storeA.getActiveBgTheme(), 'morning', 'optimistic setBgTheme applied synchronously');
-resolveDelayedBg();
-eq(await swPromise, true, 'server confirmed setBgTheme');
+// 純前端即時切換背景（不發送任何 setBgTheme GAS 請求；重整 syncBootstrap 仍保留前端選擇；未解鎖回傳 false）
+const reqsBeforeSwitch = backend.calls.length;
+eq(storeA.setBgTheme('morning'), true, 'local setBgTheme morning succeeds synchronously');
+eq(storeA.getActiveBgTheme(), 'morning', 'storeA switched to morning');
+eq(storeA.setBgTheme('sunset'), true, 'local setBgTheme sunset succeeds synchronously');
+eq(storeA.setBgTheme('rain'), false, 'locked theme rejected locally without server call');
+eq(backend.calls.length, reqsBeforeSwitch, 'setBgTheme triggers zero GAS requests');
+await storeA.syncBootstrap();
+eq(storeA.getActiveBgTheme(), 'sunset', 'client-side activeBgTheme survives syncBootstrap reload');
+eq(storeADev2.getActiveBgTheme(), 'morning', 'dev2 activeBgTheme remains independent');
 
-backend.setInterceptNext(async () => ({
-  ok: true,
-  status: 200,
-  text: async () => JSON.stringify({ ok: false, serverTimeMs: Date.now(), code: 'FORBIDDEN', message: '模擬拒絕切換' })
-}));
+// 慢網逾時自動對帳：若 GAS 已寫入成功但回應超時，CloudGardenStore 自動呼叫 syncBootstrap 對帳並拋出 TIMEOUT_RECONCILED
+const callsBeforeTimeout = backend.calls.length;
+backend.setInterceptNext(async (reqBody) => {
+  gas.doPost({ postData: { contents: JSON.stringify(reqBody) } }); // backend commits!
+  const abortErr = new Error('aborted');
+  abortErr.name = 'AbortError';
+  throw abortErr;
+});
 await assert.rejects(
-  () => storeA.setBgTheme('sunset'),
-  (err) => err.code === 'FORBIDDEN'
+  () => storeA.submitEssay('模擬後端已入帳但前端連線逾時的自動對帳隨筆', true),
+  (err) => err.code === 'TIMEOUT_RECONCILED'
 );
-eq(storeA.getActiveBgTheme(), 'morning', 'optimistic setBgTheme rolled back on failure');
+eq(backend.calls.some((c) => c.action === 'bootstrap' && backend.calls.indexOf(c) > callsBeforeTimeout), true, 'reconciled via bootstrap on timeout');
+assert.ok(storeA.getCarouselEssays().some((e) => e.content.includes('模擬後端已入帳但前端連線逾時')), 'committed essay synced after timeout');
 
-// 登出清除本機 Session 與快取
+// 登出清除本機 Session、快取與登出者自身偏好
 await storeA.logout();
 eq(storeA.isAuthenticated(), false, 'logged out');
 eq(storageA.getItem(SESSION_STORAGE_KEY), null, 'session storage cleared');
 eq(storageA.getItem(CLOUD_STATE_STORAGE_KEY), null, 'state cache cleared');
+eq(JSON.parse(storageA.getItem(USER_PREFS_STORAGE_KEY))['u_test_p3b_a'], undefined, 'logged-out uid prefs cleared');
 
 console.log('P3B_CLOUD_CLIENT_AND_CLOUD_STORE_CONTRACTS_PASSED');
 """.replace("__MOCK_GAS_ENV__", MOCK_GAS_ENV_JS)
@@ -2477,8 +2616,8 @@ def verify_m2(sheet_id: str, gas_url: str) -> None:
         assert sorted(rem_seeds) == [0, 1], f"TC-R06 loser seed should not be deducted: {rem_seeds}"
         print("[TC-R06] PASSED")
 
-        # TC-A26(a) & TC-R07: 現任團員呼叫 castThemeVote（非月底最後一天回 VALIDATION_ERROR；月底最後一天則成功寫入）
-        if _add_days(today_key, 1)[:7] == today_key[:7]:
+        # TC-A26(a) & TC-R07: 現任團員呼叫 castThemeVote（非每月最後 3 天回 VALIDATION_ERROR；最後 3 天則成功寫入）
+        if _add_days(today_key, 3)[:7] == today_key[:7]:
             h.fail("castThemeVote", "VALIDATION_ERROR", auth_token=tok_a, payload={"groupId": grp5_id, "theme": "flowerbed"})
         else:
             v_ok, _ = h.ok("castThemeVote", auth_token=tok_a, payload={"groupId": grp5_id, "theme": "flowerbed"})

@@ -563,11 +563,11 @@ function buildSnowflakeUri(variant) {
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -25 150 150">
       <defs>
         <filter id="sfds" x="-35%" y="-35%" width="170%" height="170%">
-          <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#4e769e" flood-opacity="0.58"/>
+          <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#355f87" flood-opacity="0.72"/>
         </filter>
       </defs>
       <g filter="url(#sfds)">
-        <g fill="none" stroke="#97b6d3" stroke-width="5.4" stroke-opacity="0.42" stroke-linecap="round" stroke-linejoin="round">${arms}</g>
+        <g fill="none" stroke="#648bb3" stroke-width="6.0" stroke-opacity="0.62" stroke-linecap="round" stroke-linejoin="round">${arms}</g>
         <g fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">${arms}${core}</g>
       </g>
     </svg>
@@ -589,11 +589,11 @@ const SNOW_PELLET_URI = svgToDataUri(`
         <stop offset="100%" stop-color="#91b8da" stop-opacity="0.78"/>
       </radialGradient>
       <filter id="pds" x="-80%" y="-80%" width="260%" height="260%">
-        <feDropShadow dx="0" dy="1" stdDeviation="1.6" flood-color="#527ca6" flood-opacity="0.52"/>
+        <feDropShadow dx="0" dy="1" stdDeviation="1.6" flood-color="#3a638d" flood-opacity="0.68"/>
         <feDropShadow dx="0" dy="0" stdDeviation="2" flood-color="#ffffff" flood-opacity="0.85"/>
       </filter>
     </defs>
-    <circle cx="4" cy="4" r="4" fill="url(#pg)" stroke="#84aace" stroke-opacity="0.35" stroke-width="0.6" filter="url(#pds)"/>
+    <circle cx="4" cy="4" r="4" fill="url(#pg)" stroke="#5c84aa" stroke-opacity="0.58" stroke-width="0.75" filter="url(#pds)"/>
   </svg>
 `);
 
@@ -609,7 +609,7 @@ export const BG_THEMES = {
     css: `
       @keyframes cloudFloatLeftToRight {
         0% { transform: translate3d(-240px, 0, 0); }
-        100% { transform: translate3d(450px, 0, 0); }
+        100% { transform: translate3d(calc(100vw + 120px), 0, 0); }
       }
     `,
     thumbSvg: `

@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261130e"
+ASSET_VER = "20261201a"
 
 
 def load_text(name):
@@ -245,7 +245,7 @@ try:
         unit_page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
         unit_res = unit_page.evaluate("""async (ver) => {
           const eng = await import(`/src/engine.js?v=${ver}`);
-          const { GardenStore, createMemoryStorage, DEMO_ESSAY_ID, CARD_STYLE_STORAGE_KEY } = await import(`/src/store.js?v=${ver}`);
+          const { GardenStore, createMemoryStorage, DEMO_ESSAY_ID, USER_PREFS_STORAGE_KEY } = await import(`/src/store.js?v=${ver}`);
           const { CloudClient } = await import(`/src/cloud-client.js?v=${ver}`);
           const cfg = await (await fetch(`/config/game-config.json?v=${ver}`)).json();
           const cat = await (await fetch(`/config/catalog.json?v=${ver}`)).json();
@@ -429,15 +429,25 @@ try:
           let lockedSizeErr = false;
           try { store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 4, 2); } catch (_e) { lockedSizeErr = true; }
           assertEq(lockedSizeErr, true, 'reject 6x6 decor dec_arch on 5x5 island');
-          store3.expandActiveRegion(); // expand to 6x6 (-100 => 300)
-          const placedArch = store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 5, 0); // 6x6 80 => 220
-          assertEq(u3.energy, 220, '6x6 unlocked dec_arch costs 80');
-          // 測試禁止擺放設定（擴建至 9x9 後，木橋格子不可種植、購買裝飾或移入）
+          store3.expandActiveRegion(); // expand to 6x6 (-60 => 340)
+          const placedArch = store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_arch', 5, 0); // 6x6 80 => 260
+          assertEq(u3.energy, 260, '6x6 unlocked dec_arch costs 80');
+          // 測試禁止擺放與自動收回／移位（8x8 時 (1,2) 新擺裝飾、(2,2) 新種已長成植物，原有 (1,3) d_demo1 裝飾與 (2,3) p_demo2 成長中植物一併納入 9x9 自動處置）
           u3.energy += 2000;
           store3.expandActiveRegion();
-          store3.expandActiveRegion();
-          store3.expandActiveRegion(); // 9x9
+          store3.expandActiveRegion(); // 8x8
+          const fbRecDec = store3.buyAndPlaceDecor(u3.activeGardenId, r3.id, 'dec_bench', 1, 2);
           u3.seeds.fb_c1 = (u3.seeds.fb_c1 || 0) + 1;
+          u3.limitedSeeds.lim_7 = (u3.limitedSeeds.lim_7 || 0) + 1;
+          const fbGrown = store3.plantSeed('lim_7', 2, 2, true);
+          store3.expandActiveRegion(); // 9x9 -> triggers auto recall & relocate
+          assertEq(Boolean(r3.decor[fbRecDec.id]), false, 'decor on (1,2) auto-recalled');
+          assertEq(Boolean(r3.decor.d_demo1), false, 'decor d_demo1 on (1,3) auto-recalled');
+          assertEq(u3.backpack.decor.dec_bench, 1, 'auto-recalled decor returned to owner backpack');
+          assertEq(Boolean(r3.plants[fbGrown.id]), false, 'grown plant on (2,2) auto-recalled');
+          assertEq(Boolean(u3.backpack.plants[fbGrown.id]), true, 'auto-recalled grown plant returned to owner backpack');
+          assertEq(Boolean(r3.plants.p_demo2), true, 'growing plant p_demo2 relocated instead of deleted');
+          assertEq(r3.plants.p_demo2.x !== 2 || r3.plants.p_demo2.y !== 3, true, 'growing plant p_demo2 moved off newly forbidden (2,3)');
           let forbidPlantErr = false;
           try { store3.plantSeed('fb_c1', 1, 2, false); } catch (_e) { forbidPlantErr = true; }
           assertEq(forbidPlantErr, true, 'forbidden cell blocks plantSeed on flowerbed 9x9 bridge');
@@ -682,9 +692,90 @@ try:
           sStore.createGroupGarden('共筆驗證團', 'forest');
           assertEq(sStore.getMemberDisplayName('user_friend_1'), '小沐(圈友)', 'member displayName teammate');
 
+          // (9b) 個人／團體種子隔離、單人團體限制、團體歷史最高人數擴地計費與溢出能量上限
+          assertEq(eng.calcOverflowEnergy(5000, cfg), 10, 'calcOverflowEnergy caps overflow energy at maxOverflowEnergyPerEssay=10');
+          const grpObj = sStore.currentGarden();
+          sStore.submitEssay('測試團體種子寫入團體袋而非個人種子袋十二字', false);
+          assertEq(Object.values(sStore.currentUser().groupSeeds).reduce((a, b) => a + b, 0) > 0, true, 'group essay grants seed into groupSeeds');
+          // 團體擴地依歷史最高人數計價（建立時 2 人 -> 加入第 3 人 -> 退回只剩 1 人前測試 3 人計價，再退至 1 人測單人限制）
+          sStore.currentUser().energy = 2000;
+          grpObj.memberUids.push('user_friend_2');
+          grpObj.peakMemberCount = 3;
+          grpObj.memberUids = ['user_me', 'user_friend_1']; // 現有 2 人但 peak=3 -> 第一階應扣 300
+          const preGrpE = sStore.currentUser().energy;
+          sStore.expandActiveRegion();
+          assertEq(preGrpE - sStore.currentUser().energy, 300, 'group expansion uses peakMemberCount=3 cost 300');
+          grpObj.memberUids = ['user_me']; // 團內僅剩 1 人
+          assertEq(sStore.isGroupSoloRestricted(grpObj), true, '1-member group is solo restricted');
+          let soloExpandErr = false;
+          try { sStore.expandActiveRegion(); } catch (_e) { soloExpandErr = true; }
+          assertEq(soloExpandErr, true, '1-member group rejects expandActiveRegion');
+          let soloDecorErr = false;
+          try { sStore.buyAndPlaceDecor(grpObj.id, grpObj.activeRegionId, 'dec_bench', 0, 0); } catch (_e) { soloDecorErr = true; }
+          assertEq(soloDecorErr, true, '1-member group rejects buyAndPlaceDecor');
+          sStore.leaveGroupGarden('flowerbed');
+          assertEq(Object.keys(sStore.currentUser().groupSeeds).length, 0, 'leaveGroupGarden clears groupSeeds');
+          let sameDayReCreateErr = false;
+          try { sStore.createGroupGarden('同日禁建團', 'oasis'); } catch (_e) { sameDayReCreateErr = true; }
+          assertEq(sameDayReCreateErr, true, 'cannot createGroup on same day after leaving');
+
+          // (9c) P1/P2 新規則驗證：4~5 人種子池、最後 3 天投票、退團清除團體背包植物、月底收回提示與補寫摘要
+          assertEq(eng.getDailySeedCap({ type: 'personal' }, cfg), 3, 'personal seed cap=3');
+          assertEq(eng.getDailySeedCap({ type: 'group', memberUids: ['a', 'b', 'c'] }, cfg), 3, '3-member group seed cap=3');
+          assertEq(eng.getDailySeedCap({ type: 'group', memberUids: ['a', 'b', 'c', 'd'] }, cfg), 4, '4-member group seed cap=4');
+          assertEq(eng.getDailySeedCap({ type: 'group', memberUids: ['a', 'b', 'c', 'd', 'e'] }, cfg), 5, '5-member group seed cap=5');
+          assertEq(eng.isThemeVoteWindowOpen('2026-11-27'), false, '11-27 outside last 3 days');
+          assertEq(eng.isThemeVoteWindowOpen('2026-11-28'), true, '11-28 inside last 3 days');
+          assertEq(eng.isThemeVoteWindowOpen('2026-11-30'), true, '11-30 inside last 3 days');
+
+          const pStore = new GardenStore(cfg, cat, createMemoryStorage());
+          pStore.advanceSimulationDays(1);
+          pStore.createGroupGarden('四人以上共筆團', 'flowerbed');
+          const g4 = pStore.currentGarden();
+          g4.memberUids = [pStore.currentUser().uid, 'user_friend_1', 'u3', 'u4'];
+          g4.peakMemberCount = 4;
+          const g4RegId = g4.activeRegionId;
+          const pSeedKeepId = Object.keys(pStore.state.gardens[pStore.currentUser().personalGardenId].regions)[0];
+          pStore.currentUser().backpack = {
+            plants: {
+              bp_keep: { id: 'bp_keep', speciesId: 'fb_c1', month: g4.regions[g4RegId].month, originGardenId: pSeedKeepId },
+              bp_drop: { id: 'bp_drop', speciesId: 'fb_c1', month: g4.regions[g4RegId].month, originGardenId: g4RegId }
+            },
+            decor: { dec_bench: 1 }
+          };
+          for (let k = 0; k < 4; k++) {
+            const sr = pStore.submitEssay(`四人團體今天寫第 ${k + 1} 篇隨筆滿十個中文字測試`);
+            assertEq(sr.result.rewardType, 'seed', `4-member group grants seed #${k + 1}`);
+          }
+          const sr5 = pStore.submitEssay('四人團體今天第 5 篇應改發能量測試滿十個中文字');
+          assertEq(sr5.result.rewardType, 'energy', '4-member group caps at 4 seeds');
+          pStore.leaveGroupGarden('oasis');
+          assertEq(Boolean(pStore.currentUser().backpack.plants.bp_keep), true, 'personal backpack plant kept after leave');
+          assertEq(Boolean(pStore.currentUser().backpack.plants.bp_drop), false, 'group backpack plant purged after leave');
+          assertEq(pStore.currentUser().backpack.decor.dec_bench, 1, 'decor preserved after leave');
+
+          // 月底最後 3 天且有可收回裝飾時顯示收回提醒
+          pStore.advanceToMonthEnd();
+          const curPersReg = pStore.currentGarden().regions[pStore.currentGarden().activeRegionId];
+          curPersReg.decor.d_me = { id: 'd_me', itemId: 'dec_bench', x: 0, y: 0, placedBy: pStore.currentUser().uid };
+          const recallBanner = pStore.getPriorityBanner();
+          assertEq(recallBanner?.type, 'month_end_recall', 'month-end recall banner shown when storable decor exists');
+
+          // makeUpYesterday 區分「銜接舊連簽」與「未銜接自昨重算」
+          const mkNoBridgeStore = new GardenStore(cfg, cat, createMemoryStorage());
+          mkNoBridgeStore.currentUser().energy = 100;
+          mkNoBridgeStore.advanceSimulationDays(3);
+          const mkResetOut = mkNoBridgeStore.makeUpYesterday('前天也斷簽所以昨天起算第一天滿十字測試');
+          assertEq(mkResetOut.makeUpSummary.bridgedPreviousStreak, false, '3-day gap makeUp does not bridge previous streak');
+          const mkBridgeStore = new GardenStore(cfg, cat, createMemoryStorage());
+          mkBridgeStore.currentUser().energy = 100;
+          mkBridgeStore.advanceSimulationDays(1); // 示範資料原已寫過初始昨天，推進 1 天後即成「前天有寫、僅缺昨天」
+          const mkBridgeOut = mkBridgeStore.makeUpYesterday('前天有寫只漏昨天應銜接舊連簽滿十字測試');
+          assertEq(mkBridgeOut.makeUpSummary.bridgedPreviousStreak, true, '2-day gap makeUp bridges previous streak');
+
           sStore.resetAllData();
           assertEq(sStore.getPreferredCardStyle(), 'card1', 'resetAllData resets preferred style');
-          assertEq(sMem.getItem(CARD_STYLE_STORAGE_KEY), null, 'resetAllData clears card style key');
+          assertEq(sMem.getItem(USER_PREFS_STORAGE_KEY), null, 'resetAllData clears user prefs key');
           assertEq(sStore.getCarouselEssays().find(e => e.id === DEMO_ESSAY_ID).cardStyle, 'card2', 'resetAllData clears demo cardStyle');
           assertEq(sStore.getCarouselEssays().find(e => e.id === DEMO_ESSAY_ID).reactions, {}, 'resetAllData clears demo reactions');
 
@@ -1163,6 +1254,32 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           return { ovCount: ovImgs.length, okAll: okAll.every(Boolean) };
         }""")
         assert ov8_check["ovCount"] == 4 and ov8_check["okAll"], f"Expected 4 valid overlays on oasis 8x8, got {ov8_check}"
+
+        # 驗證 P1/P2 UI 契約：他人的示範隨筆隱藏樣式列、桌面 1280px 滿版背景 + 置中舞台、375px 背包無水平溢位
+        e2e_page.locator('#essay-carousel .essay-card[data-essay-id="essay_demo_welcome"] .essay-text-wrap').first.click()
+        e2e_page.wait_for_selector("#modal-box", state="visible", timeout=2000)
+        assert e2e_page.locator("#modal-box [data-pick-card]").count() == 0, "Guide/other essay read modal must hide card style picker"
+        e2e_page.click("#modal-close")
+
+        e2e_page.set_viewport_size({"width": 375, "height": 812})
+        e2e_page.click("#btn-enter-fullscreen-garden")
+        e2e_page.click("#nav-btn-bag")
+        e2e_page.wait_for_selector("#modal-box", state="visible", timeout=2000)
+        bag_overflow = e2e_page.evaluate("""() => {
+          const box = document.getElementById('modal-box');
+          return box.scrollWidth > box.clientWidth + 1;
+        }""")
+        assert not bag_overflow, "Bag modal must not overflow horizontally at 375px"
+        e2e_page.click("#modal-close")
+
+        e2e_page.set_viewport_size({"width": 1280, "height": 800})
+        e2e_page.wait_for_timeout(100)
+        desktop_metrics = e2e_page.evaluate("""() => {
+          const app = document.getElementById('app-container').getBoundingClientRect();
+          const sg = document.getElementById('screen-garden').getBoundingClientRect();
+          return { appW: app.width, sgW: sg.width };
+        }""")
+        assert desktop_metrics["appW"] >= 1279 and desktop_metrics["sgW"] <= 460, f"Desktop full-bleed sky + centered column check failed: {desktop_metrics}"
 
         assert not e2e_errors, f"Unexpected E2E console/page errors: {e2e_errors}"
         assert not e2e_failed_reqs, f"Failed network requests: {e2e_failed_reqs}"

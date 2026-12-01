@@ -10,24 +10,37 @@ import {
   isCellForbidden,
   canStorePlant,
   canPlaceStoredPlant,
-  canStoreDecor
-} from './engine.js?v=20261130e';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261130e';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261130e';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261130e';
-import { bgManager } from './bg-manager.js?v=20261130e';
+  canStoreDecor,
+  calcOverflowEnergy,
+  getUserGroupSeedsUsedToday,
+  canCreateGroupToday,
+  getDailySeedCap,
+  listGroupBackpackPlants,
+  previewForbiddenExpansionRecall
+} from './engine.js?v=20261201a';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201a';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201a';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201a';
+import { bgManager } from './bg-manager.js?v=20261201a';
 
-const ASSET_VER = '20261130e';
+const ASSET_VER = '20261201a';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
+const RARITY_ZH = {
+  common: '普通',
+  rare: '稀有',
+  epic: '史詩',
+  legendary: '傳說'
+};
+
 const CARD_STYLES = [
-  { id: 'card1', name: '雛菊霧藍', bg: '#fbeedf' },
-  { id: 'card2', name: '晴空雲朵', bg: '#faf1e5' },
-  { id: 'card3', name: '暖棕咖啡', bg: '#fcf3e4' },
-  { id: 'card4', name: '抹茶格紋', bg: '#fbf0e0' },
-  { id: 'card5', name: '蜂蜜暖黃', bg: '#faefe0' },
-  { id: 'card6', name: '櫻花愛心', bg: '#fbefe0' },
-  { id: 'card7', name: '星空彎月', bg: '#faf1e4' }
+  { id: 'card1', name: '雛菊霧藍', bg: '#fbeedf', swatchBg: '#d9e8f5', accent: '#628bb0', motif: '<circle cx="14" cy="11" r="3" fill="#fff"/><circle cx="14" cy="11" r="1.4" fill="#f59e0b"/>' },
+  { id: 'card2', name: '晴空雲朵', bg: '#faf1e5', swatchBg: '#cce7f5', accent: '#5b9ec4', motif: '<path d="M9 14h10a2.5 2.5 0 0 0-.4-4.9A3.5 3.5 0 0 0 12 8.5 2.8 2.8 0 0 0 9 14z" fill="#fff"/>' },
+  { id: 'card3', name: '暖棕咖啡', bg: '#fcf3e4', swatchBg: '#e8d2b8', accent: '#8c6239', motif: '<rect x="10" y="7" width="8" height="7" rx="2" fill="#8c6239" opacity=".8"/><path d="M18 9h1.5a1.5 1.5 0 0 1 0 3H18" fill="none" stroke="#8c6239" stroke-width="1.2"/>' },
+  { id: 'card4', name: '抹茶格紋', bg: '#fbf0e0', swatchBg: '#cfe6cf', accent: '#4d7c5b', motif: '<path d="M0 7h28M0 13h28M9 0v20M19 0v20" stroke="#7fb089" stroke-width="1" opacity=".6"/>' },
+  { id: 'card5', name: '蜂蜜暖黃', bg: '#faefe0', swatchBg: '#fde4a6', accent: '#c9861d', motif: '<polygon points="14,5 19,8 19,14 14,17 9,14 9,8" fill="#f59e0b" opacity=".75"/>' },
+  { id: 'card6', name: '櫻花愛心', bg: '#fbefe0', swatchBg: '#f9d8e2', accent: '#c45c7d', motif: '<path d="M14 15.5s-4.5-2.8-4.5-5.8a2.5 2.5 0 0 1 4.5-1.5 2.5 2.5 0 0 1 4.5 1.5c0 3-4.5 5.8-4.5 5.8z" fill="#e57297"/>' },
+  { id: 'card7', name: '星空彎月', bg: '#faf1e4', swatchBg: '#d7d5ef', accent: '#585399', motif: '<path d="M15.5 6.5a4.5 4.5 0 1 0 3 7.5 3.6 3.6 0 1 1-3-7.5z" fill="#facc15"/>' }
 ];
 const CARD_STYLE_MAP = Object.fromEntries(CARD_STYLES.map(c => [c.id, c]));
 
@@ -73,8 +86,14 @@ function renderCardPickerHtml(selectedId) {
           const isSel = st.id === active.id;
           const ringCls = isSel ? 'ring-2 ring-[#2b5e4e] ring-offset-1 scale-105' : 'opacity-80 hover:opacity-100';
           return `<button type="button" data-pick-card="${st.id}" title="${st.name}" aria-label="${st.name}" aria-pressed="${isSel}"
-            class="h-8 flex-1 rounded-lg border border-[#d8cbb8] transition bg-no-repeat ${ringCls}"
-            style="background-image:url('./assets/card/${st.id}.webp?v=${ASSET_VER}');background-size:100% auto;background-position:top center;background-color:${st.bg}"></button>`;
+            class="h-8 flex-1 rounded-lg border border-[#d8cbb8] transition overflow-hidden flex flex-col ${ringCls}"
+            style="background-color:${st.bg}">
+            <svg viewBox="0 0 28 20" class="w-full h-full block pointer-events-none" preserveAspectRatio="none">
+              <rect width="28" height="20" fill="${st.bg}"/>
+              <rect width="28" height="14" fill="${st.swatchBg}"/>
+              ${st.motif}
+            </svg>
+          </button>`;
         }).join('')}
       </div>
     </div>`;
@@ -141,7 +160,11 @@ function resolveEssayById(essayId) {
 }
 
 async function runLockedAction(btnEl, loadingLabel, actionFn, onError = null) {
-  if (pendingWriteLock || (btnEl && btnEl.disabled)) return;
+  if (pendingWriteLock) {
+    showToast('雲端同步處理中，請稍候…');
+    return;
+  }
+  if (btnEl && btnEl.disabled) return;
   pendingWriteLock = true;
   let origHtml = null;
   if (btnEl) {
@@ -739,7 +762,10 @@ function showToast(msg) {
     el.classList.remove('hidden');
     syncToastOffset();
     clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    showToast._timer = setTimeout(() => {
+      el.classList.add('hidden');
+      el.textContent = '';
+    }, 3200);
   }
 }
 
@@ -874,23 +900,25 @@ function groupStoredPlants(plantsMap) {
 function formatStoredPlantOriginLabel(storedPlant, orderedRegions) {
   const found = (orderedRegions || []).find(item => item.region?.id === storedPlant.originGardenId);
   if (found) {
-    const themeName = catalog?.themes?.[found.region.theme]?.name || found.region.theme;
     const g = store.state.gardens[found.gardenId];
     const scopeName = g?.type === 'group' ? g.name : '個人花園';
-    return `${storedPlant.month} ・ ${scopeName}（${themeName}）`;
+    return `${storedPlant.month} ・ ${scopeName}`;
   }
   return `${storedPlant.month || ''} ・ 原種植島嶼`;
 }
 
 // 渲染單株植物預覽（用於彈窗詳情、開種子畫面與圖鑑卡片）
-function renderPlantPreviewHTML(sp, plantState = null) {
+function renderPlantPreviewHTML(sp, plantState = null, { clearSkeleton = false } = {}) {
   const state = plantState || {
     requiredDays: sp.requiredDays,
     evalState: { stage: 'grown', progress: sp.requiredDays, miss: 0, isPerfect: true, hadWilt: false }
   };
   const spec = getPlantSpriteSpec(sp, state);
   const flipStyle = state.flipped ? ' style="transform:scaleX(-1)"' : '';
-  return `<img src="${spec.path}?v=${ASSET_VER}" alt="${escapeHtml(sp.name)}" data-detail-preview="1"${flipStyle} class="w-full h-full object-contain drop-shadow-sm"/>`;
+  const onLoadAttr = clearSkeleton
+    ? ` onload="this.parentElement?.classList.remove('img-skeleton')"`
+    : '';
+  return `<img src="${spec.path}?v=${ASSET_VER}" alt="${escapeHtml(sp.name)}" decoding="async"${onLoadAttr} data-detail-preview="1"${flipStyle} class="w-full h-full object-contain drop-shadow-sm"/>`;
 }
 
 // 島嶼幾何唯一事實來源：由 ISLAND_DIMS 與 tileWidth 單一推導單格尺寸與島嶼上下極值
@@ -1114,8 +1142,27 @@ function renderIsometricIsland(evalData, options = {}) {
 
   const { standardSpriteWidth, tileWidth, maxAdjacentTiles } = config.spriteScale;
   const geom = getIslandGeometry(region.size, ISLAND_DIMS, tileWidth);
+  const islandUrl = options.islandUrl || `./assets/islands/${theme}_${geom.N}x${geom.N}.webp?v=${ASSET_VER}`;
+  const islandStatus = options.islandStatus || 'loaded';
+  const cx = (geom.islX + geom.islW / 2).toFixed(1);
+  const cy = (geom.islY + geom.islH * 0.56).toFixed(1);
+  const placeholderSvg = islandStatus === 'loaded' ? '' : `
+    <g>
+      <polygon points="${cx},${(geom.islY + geom.islH * 0.34).toFixed(1)} ${(geom.islX + geom.islW * 0.86).toFixed(1)},${cy} ${cx},${(geom.islY + geom.islH * 0.78).toFixed(1)} ${(geom.islX + geom.islW * 0.14).toFixed(1)},${cy}"
+               fill="${islandStatus === 'error' ? '#fdecec' : '#e2f1ea'}" fill-opacity="0.88"
+               stroke="${islandStatus === 'error' ? '#d97777' : '#74a895'}" stroke-width="2" stroke-dasharray="6 4"/>
+      ${islandStatus === 'error' ? `
+        <g data-island-retry="1" class="cursor-pointer">
+          <rect x="${Number(cx) - 86}" y="${Number(cy) - 16}" width="172" height="32" rx="16" fill="#fffdf8" stroke="#c96b6b" stroke-width="1.5"/>
+          <text x="${cx}" y="${Number(cy) + 4}" text-anchor="middle" fill="#9f2e2e" font-size="12" font-weight="700">島嶼圖載入失敗・點此重試</text>
+        </g>
+      ` : `
+        <text x="${cx}" y="${Number(cy) + 4}" text-anchor="middle" fill="#2b5e4e" font-size="13" font-weight="700">小島載入中…</text>
+      `}
+    </g>`;
   const svg = `
-    <image href="./assets/islands/${theme}_${geom.N}x${geom.N}.webp?v=${ASSET_VER}" x="${geom.islX.toFixed(1)}" y="${geom.islY.toFixed(1)}" width="${geom.islW.toFixed(1)}" height="${geom.islH.toFixed(1)}" preserveAspectRatio="none"/>`;
+    ${placeholderSvg}
+    <image href="${islandUrl}" x="${geom.islX.toFixed(1)}" y="${geom.islY.toFixed(1)}" width="${geom.islW.toFixed(1)}" height="${geom.islH.toFixed(1)}" preserveAspectRatio="none"${islandStatus === 'error' ? ' opacity="0.15"' : ''}/>`;
 
   const maxAdjacentWidth = tileWidth * maxAdjacentTiles;
   const byCoord = new Map();
@@ -1209,6 +1256,37 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
   let didDrag = false;
   const spriteSizeCache = new Map();
   let spriteRenderQueued = false;
+  const islandLoadStatus = new Map();
+  const islandRetryCount = new Map();
+
+  const getIslandAssetState = (region) => {
+    const N = Math.min(9, Math.max(5, region.size));
+    const baseKey = `${region.theme}_${N}x${N}`;
+    const nonce = islandRetryCount.get(baseKey) || 0;
+    const url = `./assets/islands/${baseKey}.webp?v=${ASSET_VER}${nonce ? `&r=${nonce}` : ''}`;
+    let status = islandLoadStatus.get(url);
+    if (!status) {
+      const img = new Image();
+      img.onload = () => {
+        if (islandLoadStatus.get(url) === 'loaded') return;
+        islandLoadStatus.set(url, 'loaded');
+        if (context) render(context.viewGarden, context.evalData);
+      };
+      img.onerror = () => {
+        islandLoadStatus.set(url, 'error');
+        if (context) render(context.viewGarden, context.evalData);
+      };
+      img.src = url;
+      if (img.complete && img.naturalWidth > 0) {
+        status = 'loaded';
+        islandLoadStatus.set(url, 'loaded');
+      } else {
+        status = 'loading';
+        islandLoadStatus.set(url, 'loading');
+      }
+    }
+    return { url, status, baseKey };
+  };
 
   const getSpriteDims = (path, fallbackSize) => {
     const cached = spriteSizeCache.get(path);
@@ -1280,6 +1358,7 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
 
   const render = (viewGarden, evalData) => {
     context = { viewGarden, evalData };
+    const islandAsset = getIslandAssetState(evalData.region);
     if (getScreen() === 'home') {
       const homeSvg = document.getElementById('home-island-svg');
       alignViewBox('home', evalData.region.size);
@@ -1288,7 +1367,9 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
         placingMode: false,
         pan: { x: 0, y: 0 },
         zoom: 1,
-        getSpriteDims
+        getSpriteDims,
+        islandUrl: islandAsset.url,
+        islandStatus: islandAsset.status
       });
       requestAnimationFrame(() => {
         if (getScreen() === 'home' && context) alignViewBox('home', context.evalData.region.size);
@@ -1305,7 +1386,9 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
       placingMode: isPlacingMode(),
       pan,
       zoom,
-      getSpriteDims
+      getSpriteDims,
+      islandUrl: islandAsset.url,
+      islandStatus: islandAsset.status
     });
     requestAnimationFrame(() => {
       if (getScreen() === 'garden' && context) alignViewBox('full', context.evalData.region.size);
@@ -1322,6 +1405,15 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
   const resetView = () => {
     pan = { x: 0, y: 0 };
     zoom = 1;
+  };
+
+  const retryVisibleIsland = () => {
+    if (!context) return false;
+    const reg = context.evalData.region;
+    const baseKey = `${reg.theme}_${Math.min(9, Math.max(5, reg.size))}x${Math.min(9, Math.max(5, reg.size))}`;
+    islandRetryCount.set(baseKey, (islandRetryCount.get(baseKey) || 0) + 1);
+    render(context.viewGarden, context.evalData);
+    return true;
   };
 
   const bind = () => {
@@ -1441,6 +1533,10 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
 
     svgEl.onclick = (e) => {
       if (didDrag || !context) return;
+      if (e.target.closest('[data-island-retry]')) {
+        retryVisibleIsland();
+        return;
+      }
       const poly = e.target.closest('[data-cell-x]');
       if (!poly) return;
       const x = parseInt(poly.dataset.cellX, 10);
@@ -1449,7 +1545,7 @@ function createIslandStage({ getScreen, isPlacingMode, onCellClick }) {
     };
   };
 
-  return { render, alignActiveViewBox, resetView, bind };
+  return { render, alignActiveViewBox, resetView, bind, retryVisibleIsland };
 }
 
 // ============================================================================
@@ -1592,7 +1688,8 @@ function renderScreen() {
 
   const todayKey = store.currentDayKey(activeGarden);
   const gardenDay = activeGarden.days[todayKey] || { seedsGiven: 0, writers: {} };
-  const bagCount = Object.values(user.seeds).reduce((a, b) => a + b, 0);
+  const activeSeedBag = store.getActiveSeedBag(activeGarden, user);
+  const bagCount = Object.values(activeSeedBag).reduce((a, b) => a + b, 0);
   const mult = store.getCurrentUserMultiplier();
 
   const defaultTheme = Object.values(catalog.themes)[0];
@@ -1616,6 +1713,10 @@ function renderScreen() {
         ui.screen = 'garden';
         ui.activeModal = 'group';
         renderApp();
+      } else if (banner.action === 'open_garden') {
+        ui.screen = 'garden';
+        ui.activeModal = null;
+        renderApp();
       } else {
         openEditorModal();
       }
@@ -1635,10 +1736,12 @@ function renderScreen() {
 
   if (ui.screen === 'home') {
     const seedsGiven = gardenDay.seedsGiven || 0;
-    const seedsLeft = Math.max(0, config.dailySeedCap - seedsGiven);
-    const composerPrompt = seedsLeft > 0
-      ? '寫下今日隨筆抽種子⋯'
-      : '寫下今日隨筆獲取能量⋯';
+    const dailyCap = getDailySeedCap(activeGarden, config);
+    const personalGroupFull = isGroup && getUserGroupSeedsUsedToday(user, todayKey) >= dailyCap;
+    const seedsLeft = personalGroupFull ? 0 : Math.max(0, dailyCap - seedsGiven);
+    const composerPrompt = isGroup
+      ? (seedsLeft > 0 ? '寫篇隨筆抽種子' : '寫篇隨筆賺能量')
+      : (seedsLeft > 0 ? '寫下今日隨筆抽種子⋯' : '寫下今日隨筆獲取能量⋯');
     const composerBadgeCls = seedsLeft > 0
       ? 'bg-[#2b5e4e]/10 text-[#1d4237]'
       : 'bg-amber-50 text-[#c87119] border border-amber-200/80';
@@ -1648,11 +1751,11 @@ function renderScreen() {
       <span class="w-8 h-8 rounded-full bg-[#2b5e4e] text-[#fde68a] flex items-center justify-center shrink-0 shadow-sm">
         ${icon('quill', 'w-4 h-4')}
       </span>
-      <span class="flex-1 min-w-0 text-xs text-[#786b5e] truncate">
+      <span class="flex-1 min-w-0 ${isGroup ? 'text-[11px] sm:text-xs' : 'text-xs'} text-[#786b5e] truncate">
         ${composerPrompt}
       </span>
-      <span class="shrink-0 flex items-center gap-1 pr-1 text-xs font-bold whitespace-nowrap">
-        <span class="px-1.5 py-0.5 rounded-full ${composerBadgeCls}">${isGroup ? `團體 ${seedsGiven}/${config.dailySeedCap}` : `${seedsGiven}/${config.dailySeedCap}`}</span>
+      <span class="shrink-0 flex items-center gap-1 pr-1 text-[11px] sm:text-xs font-bold whitespace-nowrap">
+        <span class="px-1.5 py-0.5 rounded-full ${composerBadgeCls}">${isGroup ? `團 ${seedsGiven}/${dailyCap}` : `${seedsGiven}/${dailyCap}`}</span>
         <span class="w-px h-3 bg-[#e5dec9]" aria-hidden="true"></span>
         <span id="home-stat-streak" class="flex items-center gap-0.5 text-[#c87119]" title="連續 ${user.streak.count} 天 (×${mult})">${icon('flame', 'w-3.5 h-3.5')}<span>${user.streak.count}天${mult > 1 ? `×${mult}` : ''}</span></span>
       </span>`;
@@ -1995,6 +2098,9 @@ function handleGardenCellClick(gardenId, evalData, x, y) {
       });
       return;
     }
+    const placeTextEl = document.getElementById('placing-text');
+    const prevPlaceText = placeTextEl ? placeTextEl.textContent : mode.label;
+    if (placeTextEl) placeTextEl.textContent = '正在寫入雲端，請稍候…';
     runLockedAction(null, null, async () => {
       if (mode.type === 'seed' || mode.type === 'limited') {
         await store.plantSeed(mode.id, x, y, mode.type === 'limited');
@@ -2010,6 +2116,14 @@ function handleGardenCellClick(gardenId, evalData, x, y) {
       }
       ui.placingMode = null;
       renderApp();
+    }, (err) => {
+      if (err?.code === 'CELL_OCCUPIED' && placeTextEl && placeTextEl.isConnected) {
+        placeTextEl.textContent = prevPlaceText;
+      } else {
+        ui.placingMode = null;
+        renderApp();
+      }
+      showToast(err?.message || '操作失敗，請稍後再試');
     });
     return;
   }
@@ -2081,7 +2195,7 @@ function bindDetailFlipBtn(btnEl, { gardenId, regionId, kind, item, box }) {
     renderScreen();
   };
   btnEl.onclick = () => {
-    runLockedAction(btnEl, null, async () => {
+    runLockedAction(btnEl, '轉向中...', async () => {
       const req = store.flipGridItem(gardenId, regionId, kind, item.id);
       syncFlippedUI();
       await req;
@@ -2178,7 +2292,11 @@ function renderModal() {
     const isMakeUpMode = ui.modalData?.mode === 'makeup';
     const todayKey = store.currentDayKey(garden);
     const gDay = garden.days[todayKey] || { seedsGiven: 0 };
-    const isSeedCapReached = !isMakeUpMode && (gDay.seedsGiven || 0) >= config.dailySeedCap;
+    const dailyCap = getDailySeedCap(garden, config);
+    const isSeedCapReached = !isMakeUpMode && (
+      (gDay.seedsGiven || 0) >= dailyCap
+      || (isGroup && getUserGroupSeedsUsedToday(user, todayKey) >= dailyCap)
+    );
     const evalActive = store.getEvaluatedRegion(garden.id, garden.activeRegionId);
     const hasRescuablePlant = Boolean(evalActive?.plantsWithState?.some((p) =>
       p.evalState?.stage === 'withering' ||
@@ -2193,7 +2311,7 @@ function renderModal() {
     const placeholderText = isMakeUpMode
       ? `補寫昨天的隨筆想法（至少 ${config.minWords} 字即可完成補寫）...`
       : (isSeedCapReached
-        ? `寫下今天的隨筆想法（今日 ${config.dailySeedCap} 顆種子名額已滿，滿 ${config.minWords} 字每 ${config.overflowWordsPerEnergy} 字可轉換 1 能量）...`
+        ? `寫下今天的隨筆想法（今日 ${dailyCap} 顆種子名額已滿，滿 ${config.minWords} 字每 ${config.overflowWordsPerEnergy} 字可轉 1 能量，單篇上限 ${config.maxOverflowEnergyPerEssay ?? 10}）...`
         : `寫下今天的隨筆想法（至少 ${config.minWords} 字即可獲得種子，字數越多稀有度越高）...`);
     const submitBtnCls = isMakeUpMode
       ? 'px-5 py-2 rounded-xl bg-[#df8a2b] text-[#fffdf8] text-sm font-bold shadow-sm hover:bg-[#c87119] transition'
@@ -2219,12 +2337,12 @@ function renderModal() {
         <div class="bg-[#f6f0e4] rounded-2xl p-3 space-y-2 text-xs">
           <div class="flex items-center justify-between gap-2">
             <span id="live-word-count" class="font-bold text-[#1d4237] whitespace-nowrap"></span>
-            <span class="text-[#786b5e] whitespace-nowrap shrink-0">${isMakeUpMode ? `持有能量：${user.energy}` : (isSeedCapReached ? `今日種子：${config.dailySeedCap}/${config.dailySeedCap} 已滿` : `保底累積：${user.pity} / ${config.pityThreshold}`)}</span>
+            <span class="text-[#786b5e] whitespace-nowrap shrink-0">${isMakeUpMode ? `持有能量：${user.energy}` : (isSeedCapReached ? `今日種子：${dailyCap}/${dailyCap} 已滿` : `保底累積：${user.pity} / ${config.pityThreshold}`)}</span>
           </div>
           ${isMakeUpMode ? `
             <div class="text-[#786b5e]">補寫昨日隨筆可恢復連續天數與植物成長狀態（補寫無種子與能量獎勵）</div>
           ` : (isSeedCapReached ? `
-            <div class="text-[#786b5e]">今日 ${config.dailySeedCap} 顆種子名額已滿，本篇每 ${config.overflowWordsPerEnergy} 字轉換為 1 能量（仍可推進連簽與植物成長）</div>
+            <div class="text-[#786b5e]">今日 ${dailyCap} 顆種子名額已滿，本篇每 ${config.overflowWordsPerEnergy} 字轉換為 1 能量（單篇上限 +${config.maxOverflowEnergyPerEssay ?? 10}，仍可推進連簽與植物成長）</div>
           ` : `
             <div class="w-full h-2.5 rounded-full overflow-hidden flex bg-[#e5dec9]" id="prob-bar"></div>
             <div class="grid grid-cols-4 gap-1 text-center text-[#5c5046]" id="prob-labels"></div>
@@ -2258,7 +2376,7 @@ function renderModal() {
       if (isSeedCapReached) {
         document.getElementById('live-word-count').textContent = w < config.minWords
           ? `目前字數：${w} 字（還差 ${config.minWords - w} 字）`
-          : `目前 ${w} 字（轉 +${Math.floor(w / config.overflowWordsPerEnergy)} 能量）`;
+          : `目前 ${w} 字（轉 +${calcOverflowEnergy(w, config)} 能量）`;
         return;
       }
       document.getElementById('live-word-count').textContent = w < config.minWords
@@ -2287,10 +2405,16 @@ function renderModal() {
       const priv = isGroup ? document.getElementById('essay-private').checked : true;
       if (isMakeUpMode) {
         runLockedAction(submitBtn, '補寫中...', async () => {
-          const { streak } = await store.makeUpYesterday(input.value, priv, selectedCardId);
+          const { streak, makeUpSummary } = await store.makeUpYesterday(input.value, priv, selectedCardId);
           ui.activeModal = null;
           ui.modalData = null;
-          showToast(`已完成昨日補寫（-${makeUp.cost} 能量）！連續天數恢復為 ${streak.count} 天`);
+          const baseMsg = makeUpSummary?.bridgedPreviousStreak
+            ? `補寫完成（-${makeUp.cost} 能量）！已銜接先前連簽，恢復為 ${streak.count} 天`
+            : `補寫完成（-${makeUp.cost} 能量）！因前日未有紀錄，連簽自昨日起累計 ${streak.count} 天`;
+          const rescueParts = [];
+          if ((makeUpSummary?.revivedCount || 0) > 0) rescueParts.push(`救活 ${makeUpSummary.revivedCount} 株枯死植物`);
+          if ((makeUpSummary?.savedWitherCount || 0) > 0) rescueParts.push(`守護 ${makeUpSummary.savedWitherCount} 株枯萎中植物`);
+          showToast(rescueParts.length ? `${baseMsg}（${rescueParts.join('、')}）` : baseMsg);
           renderApp();
         });
       } else {
@@ -2299,6 +2423,12 @@ function renderModal() {
           ui.activeModal = 'reward';
           ui.modalData = result;
           renderApp();
+        }, (err) => {
+          if (err?.code === 'MONTH_ROLLED_OVER') {
+            syncMonthTransition();
+            renderApp();
+          }
+          showToast(err?.message || '操作失敗，請稍後再試');
         });
       }
     };
@@ -2342,12 +2472,18 @@ function renderModal() {
           ${r.milestoneUnlocked ? `<div class="flex justify-between text-[#c87119] font-bold pt-1 border-t border-[#e5dec9]"><span>達成里程碑限定植物</span><span>獲得「${r.milestoneUnlocked.name}」！</span></div>` : ''}
         </div>
 
+        ${r.rewardType === 'seed' && store.isGroupSoloRestricted(garden) ? `
+          <div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-900 font-semibold">
+            目前團內僅 1 人：已為你放進本團種子袋，待第 2 位成員加入後即可種植！
+          </div>
+        ` : ''}
+
         <div class="grid grid-cols-2 gap-2 pt-1">
-          ${r.rewardType === 'seed' ? `
+          ${r.rewardType === 'seed' && !store.isGroupSoloRestricted(garden) ? `
             <button id="btn-reward-plant-now" class="py-2.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] text-xs font-bold shadow-sm">馬上種下</button>
             <button id="btn-reward-bag" class="py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] text-xs font-semibold">放進背包</button>
           ` : `
-            <button id="btn-reward-bag" class="col-span-2 py-2.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] text-xs font-bold">返回花園</button>
+            <button id="btn-reward-bag" class="col-span-2 py-2.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] text-xs font-bold">${r.rewardType === 'seed' ? '收進種子袋' : '返回花園'}</button>
           `}
         </div>
       </div>`;
@@ -2386,7 +2522,6 @@ function renderModal() {
           <button type="button" id="modal-close" class="text-[#786b5e] text-xs font-semibold px-2 py-1">關閉</button>
         </div>
         ${isDemo ? `
-          ${renderCardPickerHtml(selectedCardId)}
           <div id="edit-memo-wrap" class="memo-note w-full pt-[26%] pb-[11%] px-[17px]" style="${memoStyleAttr(initCard)}">
             <div class="whitespace-pre-wrap leading-relaxed select-text text-sm text-[#382e26] min-h-[96px] text-justify [text-align-last:left]">${escapeHtml(e.content)}</div>
           </div>
@@ -2417,14 +2552,7 @@ function renderModal() {
           ${!hideReactions ? `<div class="flex items-center justify-end text-xs pt-1">${modalReactBtnHtml}</div>` : ''}
         `)}
       </div>`;
-    if (isDemo) {
-      bindCardPicker(box, document.getElementById('edit-memo-wrap'), selectedCardId, (id) => {
-        selectedCardId = id;
-        e.cardStyle = id;
-        store.setEssayCardStyle(e.id, id);
-        renderScreen();
-      });
-    } else if (isAuthor) {
+    if (isAuthor) {
       bindCardPicker(box, document.getElementById('edit-memo-wrap'), selectedCardId, (id) => {
         selectedCardId = id;
         store.setPreferredCardStyle(id);
@@ -2610,6 +2738,7 @@ function renderModal() {
         </div>
         <div class="text-[#5c5046] text-center">${formatDecorTierLabel(item)}</div>
         ${regionStatus !== 'snapshot' && isMine ? `
+          ${!canStore ? `<div class="text-center text-[11px] text-[#786b5e] bg-[#f6f0e4] border border-[#e5dec9] rounded-xl px-3 py-2" style="text-wrap:pretty">已封存或非當月島嶼的裝飾不可收回背包，僅可移動、轉向或永久移除。</div>` : ''}
           <div class="flex flex-wrap gap-2 pt-1">
             <button id="btn-decor-move" class="flex-1 py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">移動位置</button>
             <button id="btn-decor-flip" class="flex-1 py-2.5 rounded-xl bg-[#f6f0e4] text-[#382e26] font-semibold border border-[#e5dec9] whitespace-nowrap">改變方向</button>
@@ -2650,8 +2779,11 @@ function renderModal() {
   // 6. 點選空格快速選單
   if (ui.activeModal === 'cell_picker') {
     const { gardenId, regionId, regionStatus, x, y } = ui.modalData;
-    const pickerRegion = store.state.gardens[gardenId]?.regions[regionId];
-    const seedEntries = Object.entries(user.seeds).filter(([, c]) => c > 0);
+    const pickerGarden = store.state.gardens[gardenId];
+    const pickerRegion = pickerGarden?.regions[regionId];
+    const isSoloGroup = store.isGroupSoloRestricted(pickerGarden);
+    const activeSeeds = store.getActiveSeedBag(pickerGarden, user);
+    const seedEntries = Object.entries(activeSeeds).filter(([, c]) => c > 0);
     const limEntries = Object.entries(user.limitedSeeds || {}).filter(([, c]) => c > 0);
     const compatibleStoredPlants = groupStoredPlants(user.backpack?.plants).filter(g => canPlaceStoredPlant(g.sample, pickerRegion));
     const ownedDecorEntries = Object.entries(user.backpack?.decor || {})
@@ -2681,10 +2813,16 @@ function renderModal() {
           <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
         </div>
 
+        ${isSoloGroup ? `
+          <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+            <div class="font-bold">團體人數不足（目前僅 1 人）</div>
+            <div>團內僅 1 人時僅開放寫隨筆收集團體種子；滿 2 人後立即開放種植、擺放與購買裝飾！</div>
+          </div>
+        ` : `
         ${regionStatus === 'active' ? `
           <div class="space-y-1.5">
-            <div class="font-bold text-[#382e26]">從背包種下種子</div>
-            ${seedEntries.length === 0 && limEntries.length === 0 ? `<div class="text-[#786b5e] py-1">目前沒有種子，寫一篇隨筆來獲得種子吧！</div>` : ''}
+            <div class="font-bold text-[#382e26]">從背包種下種子${pickerGarden?.type === 'group' ? '（本團限定）' : '（個人限定）'}</div>
+            ${seedEntries.length === 0 && limEntries.length === 0 ? `<div class="text-[#786b5e] py-1">目前沒有可用種子，寫一篇隨筆來獲得種子吧！</div>` : ''}
             <div class="grid grid-cols-2 gap-1.5">
               ${limEntries.map(([sid, cnt]) => {
                 const sp = store.speciesMap[sid];
@@ -2731,6 +2869,7 @@ function renderModal() {
           <div class="text-[11px] font-semibold text-[#5c5046] pt-1">${pickerThemeName}專屬（${pickerRegion?.size || 5}×${pickerRegion?.size || 5} 格）</div>
           <div class="grid grid-cols-2 gap-1.5">${renderPickerDecorBtns(themeItems)}</div>
         </div>
+        `}
       </div>`;
 
     [
@@ -2841,13 +2980,19 @@ function renderModal() {
     return;
   }
 
-  // 7. 背包（最上方：種子（上限 30）／中間：植物（無上限）／最下方：裝飾品（無上限））
+  // 7. 背包（最上方：種子（依個人/團體分離，各上限 30）／中間：植物（無上限）／最下方：裝飾品（無上限））
   if (ui.activeModal === 'bag') {
     const activeReg = garden.regions[garden.activeRegionId];
     const viewGarden = store.state.gardens[ui.viewingGardenId] || garden;
     const viewRegion = viewGarden.regions[ui.viewingRegionId] || activeReg;
+    const isGroupGarden = garden.type === 'group';
+    const isSoloActive = store.isGroupSoloRestricted(garden);
+    const isSoloView = store.isGroupSoloRestricted(viewGarden);
+    const activeSeeds = store.getActiveSeedBag(garden, user);
     const orderedRegions = store.getOrderedRegionsList();
-    const seedEntries = Object.entries(user.seeds).filter(([, c]) => c > 0);
+    const seedEntries = Object.entries(activeSeeds).filter(([, c]) => c > 0);
+    const personalReserveEntries = isGroupGarden ? Object.entries(user.seeds || {}).filter(([, c]) => c > 0) : [];
+    const personalReserveCount = personalReserveEntries.reduce((acc, [, c]) => acc + c, 0);
     const limEntries = Object.entries(user.limitedSeeds || {}).filter(([, c]) => c > 0);
     const totalSeeds = seedEntries.reduce((acc, [, c]) => acc + c, 0);
     const storedPlantGroups = groupStoredPlants(user.backpack?.plants);
@@ -2871,10 +3016,11 @@ function renderModal() {
         <!-- 1. 最上方：種子 -->
         <section class="space-y-2">
           <div class="flex items-center justify-between">
-            <span class="font-bold text-[#1d4237]">種子</span>
+            <span class="font-bold text-[#1d4237]">${isGroupGarden ? '本團團體種子袋' : '個人種子袋'}</span>
             <span class="text-[11px] font-semibold ${totalSeeds >= config.seedBagCap ? 'text-[#c87119]' : 'text-[#5c5046]'}">容量 ${totalSeeds} / ${config.seedBagCap}</span>
           </div>
-          <p class="text-[11px] text-[#786b5e]">可跨月保留，僅能種於當月活動區域；滿 30 顆時新種子自動分解為能量。</p>
+          <p class="text-[11px] text-[#786b5e]">${isGroupGarden ? '僅可用於目前所屬團體島，退出團體時將會清空（個人種子袋已妥善保留）；滿 30 顆時新種子自動分解為能量。' : '僅可用於個人島；滿 30 顆時新種子自動分解為能量。'}</p>
+          ${isSoloActive ? `<div class="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold">目前團內僅 1 人，僅開放寫隨筆收集種子；滿 2 人後即可種植。</div>` : ''}
 
           ${limEntries.length > 0 ? `
             <div class="space-y-1">
@@ -2883,34 +3029,43 @@ function renderModal() {
                 const sp = store.speciesMap[sid];
                 return `<div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between">
                   <div class="font-bold">${sp.name} x${cnt}</div>
-                  <button data-bag-plant-lim="${sid}" class="px-3 py-1 rounded-xl bg-[#df8a2b] text-white font-semibold">種下</button>
+                  ${isSoloActive
+                    ? `<button type="button" disabled class="px-2.5 py-1 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed">滿 2 人可種</button>`
+                    : `<button data-bag-plant-lim="${sid}" class="px-3 py-1 rounded-xl bg-[#df8a2b] text-white font-semibold">種下</button>`}
                 </div>`;
               }).join('')}
             </div>` : ''}
 
           <div class="space-y-1.5">
-            ${seedEntries.length === 0 ? `<div class="text-center py-3 rounded-2xl bg-[#f6f0e4]/70 text-[#786b5e]">目前沒有一般種子</div>` : ''}
+            ${seedEntries.length === 0 ? `<div class="text-center py-3 rounded-2xl bg-[#f6f0e4]/70 text-[#786b5e]">目前沒有${isGroupGarden ? '本團' : '一般'}種子</div>` : ''}
             ${seedEntries.map(([sid, cnt]) => {
               const sp = store.speciesMap[sid];
               const decomp = config.decomposeEnergy[sp.rarity] || 2;
+              const rarityZh = RARITY_ZH[sp.rarity] || sp.rarity.toUpperCase();
               return `
                 <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
+                  <div class="flex items-center gap-2 flex-1 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-[#f6f0e4] p-1 shrink-0">
                       ${renderPlantPreviewHTML(sp)}
                     </div>
-                    <div class="min-w-0">
+                    <div class="flex-1 min-w-0">
                       <div class="font-bold text-[#1d4237] truncate">${sp.name} x${cnt}</div>
-                      <div class="text-[#786b5e]">${sp.rarity.toUpperCase()} ・ 需求 ${sp.requiredDays} 天</div>
+                      <div class="text-[#786b5e] whitespace-nowrap">${rarityZh} ・ 需求 ${sp.requiredDays} 天</div>
                     </div>
                   </div>
                   <div class="flex gap-1.5 shrink-0">
-                    <button data-bag-decomp="${sid}" class="px-2.5 py-1.5 rounded-xl bg-[#f6f0e4] text-[#5c5046] font-semibold">分解 (+${decomp})</button>
-                    <button data-bag-plant="${sid}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">種下</button>
+                    <button data-bag-decomp="${sid}" class="px-2.5 py-1.5 rounded-xl bg-[#f6f0e4] text-[#5c5046] font-semibold whitespace-nowrap shrink-0">分解 (+${decomp})</button>
+                    ${isSoloActive
+                      ? `<button type="button" disabled class="px-2.5 py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed whitespace-nowrap shrink-0">滿 2 人可種</button>`
+                      : `<button data-bag-plant="${sid}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold whitespace-nowrap shrink-0">種下</button>`}
                   </div>
                 </div>`;
             }).join('')}
           </div>
+          ${personalReserveCount > 0 ? `
+            <div class="p-2 rounded-xl bg-[#f6f0e4] border border-[#e5dec9] text-[11px] text-[#5c5046]">
+              另保留 <strong class="text-[#1d4237]">${personalReserveCount} 顆個人種子</strong>（退團回到個人島後可繼續種植）。
+            </div>` : ''}
         </section>
 
         <!-- 2. 中間：植物 -->
@@ -2925,24 +3080,26 @@ function renderModal() {
             ${storedPlantGroups.map(g => {
               const sample = g.sample;
               const sp = g.species;
-              const canPlace = canPlaceStoredPlant(sample, viewRegion);
+              const canPlace = !isSoloView && canPlaceStoredPlant(sample, viewRegion);
               const originLabel = formatStoredPlantOriginLabel(sample, orderedRegions);
-              const disabledLabel = viewRegion?.status === 'snapshot' ? '快照唯讀' : `限 ${sample.month} 原島嶼`;
+              const disabledLabel = isSoloView ? '團內滿 2 人可擺' : (viewRegion?.status === 'snapshot' ? '快照唯讀' : `限 ${sample.month} 原島嶼`);
               return `
                 <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
+                  <div class="flex items-center gap-2 flex-1 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-[#f6f0e4] p-1 shrink-0">
                       ${renderPlantPreviewHTML(sp, { ...sample, evalState: { stage: 'grown', isPerfect: g.isPerfect, hadWilt: !g.isPerfect } })}
                     </div>
-                    <div class="min-w-0">
-                      <div class="font-bold text-[#1d4237] truncate">${sp.name} x${g.count}${g.isPerfect ? ' <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">Perfect</span>' : ''}</div>
+                    <div class="flex-1 min-w-0">
+                      <div class="font-bold text-[#1d4237] flex items-center gap-1 min-w-0">
+                        <span class="truncate">${sp.name} x${g.count}</span>${g.isPerfect ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 whitespace-nowrap shrink-0">Perfect</span>' : ''}
+                      </div>
                       <div class="text-[11px] text-[#786b5e] truncate">${escapeHtml(originLabel)}</div>
                     </div>
                   </div>
                   <div class="shrink-0">
                     ${canPlace
-                      ? `<button data-bag-place-plant="${sample.id}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">擺放</button>`
-                      : `<button type="button" disabled class="px-2.5 py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed">${escapeHtml(disabledLabel)}</button>`}
+                      ? `<button data-bag-place-plant="${sample.id}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold whitespace-nowrap shrink-0">擺放</button>`
+                      : `<button type="button" disabled class="px-2.5 py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed whitespace-nowrap shrink-0">${escapeHtml(disabledLabel)}</button>`}
                   </div>
                 </div>`;
             }).join('')}
@@ -2962,23 +3119,23 @@ function renderModal() {
               const spec = getDecorSpriteSpec(item.id);
               const isSnap = viewRegion?.status === 'snapshot';
               const avail = getDecorAvailability(item, viewRegion, catalog.themes);
-              const canPlace = !isSnap && avail.unlocked;
-              const disabledLabel = isSnap ? '快照唯讀' : avail.reason;
+              const canPlace = !isSoloView && !isSnap && avail.unlocked;
+              const disabledLabel = isSoloView ? '團內滿 2 人可擺' : (isSnap ? '快照唯讀' : avail.reason);
               return `
                 <div class="p-2.5 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
+                  <div class="flex items-center gap-2 flex-1 min-w-0">
                     <div class="w-10 h-10 rounded-xl bg-[#f6f0e4] p-1 shrink-0">
-                      <img src="${spec.path}?v=${ASSET_VER}" class="w-full h-full object-contain"/>
+                      <img src="${spec.path}?v=${ASSET_VER}" loading="lazy" decoding="async" class="w-full h-full object-contain"/>
                     </div>
-                    <div class="min-w-0">
+                    <div class="flex-1 min-w-0">
                       <div class="font-bold text-[#1d4237] truncate">${item.name} x${cnt}</div>
                       <div class="text-[11px] text-[#786b5e] truncate">${formatDecorTierLabel(item)}</div>
                     </div>
                   </div>
                   <div class="shrink-0">
                     ${canPlace
-                      ? `<button data-bag-place-decor="${item.id}" class="px-3 py-1.5 rounded-xl bg-[#df8a2b] text-white font-semibold">擺放</button>`
-                      : `<button type="button" disabled class="px-2.5 py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed">${escapeHtml(disabledLabel)}</button>`}
+                      ? `<button data-bag-place-decor="${item.id}" class="px-3 py-1.5 rounded-xl bg-[#df8a2b] text-white font-semibold whitespace-nowrap shrink-0">擺放</button>`
+                      : `<button type="button" disabled class="px-2.5 py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed whitespace-nowrap shrink-0">${escapeHtml(disabledLabel)}</button>`}
                   </div>
                 </div>`;
             }).join('')}
@@ -3027,7 +3184,7 @@ function renderModal() {
     box.querySelectorAll('[data-bag-decomp]').forEach(b => {
       b.onclick = () => {
         runLockedAction(b, '分解中...', async () => {
-          const gain = await store.decomposeSeed(b.dataset.bagDecomp, 1);
+          const gain = await store.decomposeSeed(b.dataset.bagDecomp, 1, isGroupGarden ? 'group' : 'personal');
           showToast(`已分解種子獲得 +${gain} 能量`);
           renderApp();
         });
@@ -3041,6 +3198,8 @@ function renderModal() {
     const activeReg = garden.regions[garden.activeRegionId];
     const viewGarden = store.state.gardens[ui.viewingGardenId] || garden;
     const decorReg = viewGarden.regions[ui.viewingRegionId] || activeReg;
+    const isSoloActive = store.isGroupSoloRestricted(garden);
+    const isSoloDecor = store.isGroupSoloRestricted(viewGarden);
     const { commonItems, themeItems } = getDecorItemsForRegion(decorReg);
     const shopThemeName = catalog.themes[decorReg.theme]?.name || '本島';
     const renderShopDecorCards = (list) => list.map(d => {
@@ -3056,14 +3215,19 @@ function renderModal() {
               <div class="text-[11px] text-[#786b5e]">${formatDecorTierLabel(d)}</div>
             </div>
           </div>
-          ${d.avail.unlocked ? `
+          ${isSoloDecor ? `
+            <button type="button" disabled class="w-full py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed">團內滿 2 人開放購買</button>
+          ` : (d.avail.unlocked ? `
             <button data-shop-decor="${d.id}" class="w-full py-1.5 rounded-xl bg-[#df8a2b] text-white font-bold">購買擺放 (${d.cost} 能量)</button>
           ` : `
             <button type="button" disabled class="w-full py-1.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold flex items-center justify-center gap-1 cursor-not-allowed">${icon('lock', 'w-3.5 h-3.5')}<span>${d.minSize}×${d.minSize} 解鎖 (${d.cost} 能量)</span></button>
-          `}
+          `)}
         </div>`;
     }).join('');
-    const expCost = config.expansionCosts[activeReg.expansions];
+    const expCost = store.getExpansionCost(garden, activeReg);
+    const peakMembers = store.getPeakMemberCount(garden);
+    const expandPreview = activeReg.size < 9 ? previewForbiddenExpansionRecall(activeReg, activeReg.size + 1, config) : null;
+    const isConfirmingExpand = Boolean(ui.modalData?.confirmExpand && expandPreview?.totalAffected > 0);
     const bgThemes = bgManager.getThemeCatalog();
     const unlockedBgList = store.getUnlockedBgThemes();
     const activeBg = store.getActiveBgTheme();
@@ -3075,14 +3239,34 @@ function renderModal() {
           <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
         </div>
 
-        <div class="p-3 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] flex items-center justify-between">
-          <div>
-            <div class="font-bold text-[#1d4237]">擴充當月區域地塊（目前 ${activeReg.size}×${activeReg.size}，上限 9×9）</div>
-            <div class="text-[#786b5e]">已擴充 ${activeReg.expansions} 次（每次切換至更大尺寸專屬地貌島嶼）</div>
+        ${isSoloActive ? `
+          <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+            <div class="font-bold">目前團內僅 1 人</div>
+            <div>團內僅 1 人時僅開放寫隨筆收集種子；待第 2 位成員加入後即開放擴地與購買物品。</div>
           </div>
-          ${activeReg.size < 9 && expCost ? `
-            <button id="btn-shop-expand" class="px-3.5 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold shrink-0">擴地 (${expCost} 能量)</button>
-          ` : `<span class="text-[#2b5e4e] font-bold">已達最大 (9×9)</span>`}
+        ` : ''}
+
+        <div class="p-3 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-[#1d4237]">擴充當月區域地塊（目前 ${activeReg.size}×${activeReg.size}，上限 9×9）</div>
+              <div class="text-[#786b5e]">已擴充 ${activeReg.expansions} 次${garden.type === 'group' ? `（團體依歷史最高 ${peakMembers} 人計費）` : ''}</div>
+            </div>
+            ${activeReg.size < 9 && expCost !== null ? (
+              isSoloActive
+                ? `<button type="button" disabled class="px-3 py-2 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold shrink-0 cursor-not-allowed">滿 2 人開放</button>`
+                : (isConfirmingExpand ? '' : `<button id="btn-shop-expand" class="px-3.5 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold shrink-0">擴地 (${expCost} 能量)</button>`)
+            ) : `<span class="text-[#2b5e4e] font-bold">已達最大 (9×9)</span>`}
+          </div>
+          ${isConfirmingExpand ? `
+            <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+              <div class="text-amber-900 font-semibold">擴建至 ${expandPreview.nextSize}×${expandPreview.nextSize} 後將出現新景觀地形，位於該位置的 ${expandPreview.totalAffected} 件裝飾／已成熟植物將自動收回各自背包（成長中植物將移至鄰近空位），確定花費 ${expCost} 能量擴建嗎？</div>
+              <div class="flex gap-2 justify-end">
+                <button type="button" id="btn-shop-expand-cancel" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5dec9] text-[#5c5046] font-semibold">取消</button>
+                <button type="button" id="btn-shop-expand-confirm" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-white font-bold">確認擴地 (-${expCost})</button>
+              </div>
+            </div>
+          ` : ''}
         </div>
 
         <div class="space-y-1.5">
@@ -3131,15 +3315,49 @@ function renderModal() {
         </div>
       </div>`;
 
+    const formatExpandSuccessToast = (size, recall) => {
+      const base = `擴地成功！花園已擴大為 ${size}×${size}`;
+      if (!recall) return base;
+      const storedCount = (recall.recalledDecor?.length || 0) + (recall.recalledPlants?.length || 0);
+      const movedCount = recall.relocatedPlants?.length || 0;
+      const parts = [];
+      if (storedCount > 0) parts.push(`已自動收回 ${storedCount} 件裝飾／成熟植物至各自背包`);
+      if (movedCount > 0) parts.push(`${movedCount} 株成長中植物已移至鄰近空位`);
+      return parts.length ? `${base}（${parts.join('，')}）` : base;
+    };
+    const executeExpand = (btn) => {
+      runLockedAction(btn, '擴地中...', async () => {
+        const r = await store.expandActiveRegion();
+        ui.modalData = null;
+        showToast(formatExpandSuccessToast(r.size, store.lastExpansionRecall));
+        renderApp();
+      });
+    };
     const expBtn = document.getElementById('btn-shop-expand');
     if (expBtn) {
       expBtn.onclick = () => {
-        runLockedAction(expBtn, '擴地中...', async () => {
-          const r = await store.expandActiveRegion();
-          showToast(`擴地成功！花園已擴大為 ${r.size}×${r.size}`);
-          renderApp();
-        });
+        if (expandPreview && expandPreview.totalAffected > 0) {
+          if (expCost !== null && user.energy < expCost) {
+            showToast(`能量不足（需要 ${expCost} 能量）`);
+            return;
+          }
+          ui.modalData = { ...(ui.modalData || {}), confirmExpand: true };
+          renderModal();
+          return;
+        }
+        executeExpand(expBtn);
       };
+    }
+    const expCancelBtn = document.getElementById('btn-shop-expand-cancel');
+    if (expCancelBtn) {
+      expCancelBtn.onclick = () => {
+        ui.modalData = { ...(ui.modalData || {}), confirmExpand: false };
+        renderModal();
+      };
+    }
+    const expConfirmBtn = document.getElementById('btn-shop-expand-confirm');
+    if (expConfirmBtn) {
+      expConfirmBtn.onclick = () => executeExpand(expConfirmBtn);
     }
     box.querySelectorAll('[data-shop-decor]').forEach(b => {
       b.onclick = () => {
@@ -3200,8 +3418,8 @@ function renderModal() {
             const unlocked = Boolean(user.dex[sp.id]);
             return `
               <div class="p-2.5 rounded-2xl border ${unlocked ? 'border-[#e5dec9] bg-white' : 'border-[#e5dec9] bg-[#f6f0e4]/60 opacity-65'} text-center space-y-1">
-                <div class="w-16 h-16 mx-auto flex items-center justify-center ${unlocked ? '' : 'brightness-0 opacity-25'}">
-                  ${renderPlantPreviewHTML(sp)}
+                <div class="w-16 h-16 mx-auto rounded-xl img-skeleton flex items-center justify-center ${unlocked ? '' : 'brightness-0 opacity-25'}">
+                  ${renderPlantPreviewHTML(sp, null, { clearSkeleton: true })}
                 </div>
                 <div class="font-bold text-[#1d4237] truncate">${unlocked ? sp.name : '？？？'}</div>
                 <div class="text-[#786b5e]">${sp.rarity.toUpperCase()}</div>
@@ -3229,22 +3447,25 @@ function renderModal() {
             const scopeLabel = isSnap
               ? (item.region.name || item.gardenName || '團體快照')
               : (isGrp ? `團體・${item.gardenName}` : '個人');
+            const statusShort = isSnap ? '快照' : (item.region.status === 'archived' ? '封存' : '當月');
             const scopeCls = isSnap
               ? 'bg-amber-100 text-amber-800'
               : (isGrp ? 'bg-[#2b5e4e]/12 text-[#1d4237]' : 'bg-[#f6f0e4] text-[#5c5046]');
             return `
             <div class="p-3 rounded-2xl bg-white border border-[#e5dec9] flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <img src="./assets/islands/${item.region.theme}_${Math.min(9, Math.max(5, item.region.size || 5))}x${Math.min(9, Math.max(5, item.region.size || 5))}.webp?v=${ASSET_VER}" class="w-12 h-12 object-contain shrink-0"/>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="font-bold text-[#1d4237]">${item.region.month} ・ ${catalog.themes[item.region.theme]?.name}</span>
-                    <span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${scopeCls}">${escapeHtml(scopeLabel)}</span>
+              <div class="flex items-center gap-2.5 flex-1 min-w-0">
+                <div class="w-12 h-12 rounded-xl img-skeleton shrink-0 flex items-center justify-center">
+                  <img src="./assets/islands/${item.region.theme}_${Math.min(9, Math.max(5, item.region.size || 5))}x${Math.min(9, Math.max(5, item.region.size || 5))}.webp?v=${ASSET_VER}" decoding="async" onload="this.parentElement?.classList.remove('img-skeleton')" class="w-12 h-12 object-contain"/>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="font-bold text-[#1d4237] truncate">${item.region.month} ・ ${catalog.themes[item.region.theme]?.name}</div>
+                  <div class="flex items-center gap-1.5 mt-1 min-w-0">
+                    <span class="text-[11px] text-[#786b5e] whitespace-nowrap shrink-0">${statusShort}・${item.region.size}×${item.region.size} 格</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded-full font-semibold min-w-0 truncate ${scopeCls}">${escapeHtml(scopeLabel)}</span>
                   </div>
-                  <div class="text-[#786b5e]">${isSnap ? '退出團體唯讀快照' : (item.region.status === 'archived' ? '封存月份' : '當月活動中')} ・ ${item.region.size}×${item.region.size} 格</div>
                 </div>
               </div>
-              <button data-view-gid="${item.gardenId}" data-view-rid="${item.region.id}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold shrink-0">切換檢視</button>
+              <button data-view-gid="${item.gardenId}" data-view-rid="${item.region.id}" class="px-3 py-1.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold whitespace-nowrap shrink-0">切換檢視</button>
             </div>`;
           }).join('')}
         </div>
@@ -3268,13 +3489,14 @@ function renderModal() {
     const gDay = garden.days[todayKey] || { seedsGiven: 0, writers: {} };
 
     if (garden.type === 'personal') {
+      const canCreateToday = canCreateGroupToday(user, todayKey);
       box.innerHTML = `
         <div class="space-y-4 text-xs">
           <div class="flex items-center justify-between">
             <span class="font-extrabold text-base text-[#1d4237] flex items-center gap-1.5">${icon('users', 'w-4 h-4')}<span>小圈子多人共同經營</span></span>
             <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
           </div>
-          <p class="text-[#5c5046] leading-relaxed">開團或加入時，你目前的個人區域會自動封存至相簿，並切換為 6×6 的多人共用花園（每日共用 3 顆種子名額，每位成員每天寫作各貢獻 +1 成長天數）。</p>
+          <p class="text-[#5c5046] leading-relaxed">開團或加入時，你目前的個人區域會自動封存至相簿，並切換為 6×6 的多人共用花園（每日種子名額依團員數 1～3 人 3 顆、4 人 4 顆、5 人 5 顆，每位成員每天寫作各貢獻 +1 成長天數；團內需達 2 人以上才開放建設）。</p>
 
           <div class="p-3.5 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-2.5">
             <div class="font-bold text-[#1d4237]">建立新的多人花園</div>
@@ -3282,7 +3504,9 @@ function renderModal() {
             <select id="sel-group-theme" class="w-full rounded-xl border border-[#e5dec9] bg-white p-2 text-xs">
               ${Object.values(catalog.themes).map(t => `<option value="${t.id}">${t.name}</option>`).join('')}
             </select>
-            <button id="btn-create-group" class="w-full py-2.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold">封存個人區並開團</button>
+            ${canCreateToday
+              ? `<button id="btn-create-group" class="w-full py-2.5 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold">封存個人區並開團</button>`
+              : `<button type="button" id="btn-create-group" disabled class="w-full py-2.5 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold cursor-not-allowed">今日曾退團，明日凌晨 ${config.dayBoundaryHour}:00 後可再建新團</button>`}
           </div>
 
           <div class="p-3.5 rounded-2xl bg-white border border-[#e5dec9] space-y-2">
@@ -3295,17 +3519,19 @@ function renderModal() {
         </div>`;
 
       const createGrpBtn = document.getElementById('btn-create-group');
-      createGrpBtn.onclick = () => {
-        const name = document.getElementById('inp-group-name').value.trim() || '晨光共筆花園';
-        const th = document.getElementById('sel-group-theme').value;
-        runLockedAction(createGrpBtn, '開團中...', async () => {
-          const { inviteCode } = await store.createGroupGarden(name, th);
-          resetViewingRegion();
-          syncMonthTransition();
-          showToast(`已建立多人花園！邀請碼：${inviteCode}`);
-          renderApp();
-        });
-      };
+      if (createGrpBtn && canCreateToday) {
+        createGrpBtn.onclick = () => {
+          const name = document.getElementById('inp-group-name').value.trim() || '晨光共筆花園';
+          const th = document.getElementById('sel-group-theme').value;
+          runLockedAction(createGrpBtn, '開團中...', async () => {
+            const { inviteCode } = await store.createGroupGarden(name, th);
+            resetViewingRegion();
+            syncMonthTransition();
+            showToast(`已建立多人花園！邀請碼：${inviteCode}`);
+            renderApp();
+          });
+        };
+      }
       const joinGrpBtn = document.getElementById('btn-join-group');
       joinGrpBtn.onclick = () => {
         const code = document.getElementById('inp-invite-code').value;
@@ -3319,15 +3545,36 @@ function renderModal() {
       };
     } else {
       const mult = store.getGroupGrowthMultiplier(garden.memberUids.length);
+      const peakMembers = store.getPeakMemberCount(garden);
+      const dailyCap = getDailySeedCap(garden, config);
+      const isSoloGroup = store.isGroupSoloRestricted(garden);
+      const yesterdayKey = addDays(todayKey, -1);
+      const yDay = garden.days?.[yesterdayKey];
+      const rescuedNames = (yDay?.madeUp && yDay?.writers)
+        ? Object.keys(yDay.writers).map(mUid => escapeHtml(store.getMemberDisplayName(mUid)))
+        : [];
+      const groupSeedCount = Object.values(user.groupSeeds || {}).reduce((a, b) => a + b, 0);
+      const groupBackpackPlantsCount = listGroupBackpackPlants(
+        user.backpack,
+        new Set(Object.keys(garden.regions || {}))
+      ).length;
+      const isConfirmingLeave = Boolean(ui.modalData?.confirmLeave);
+      const selectedLeaveTheme = ui.modalData?.leaveTheme || Object.keys(catalog.themes)[0] || 'flowerbed';
       box.innerHTML = `
         <div class="space-y-3 text-xs max-h-[80vh] overflow-y-auto">
           <div class="flex items-center justify-between">
             <div>
               <span class="font-extrabold text-base text-[#1d4237]">${escapeHtml(garden.name)}</span>
-              <span class="ml-1 text-[#786b5e]">(${garden.memberUids.length}/5 人・需求倍率 ×${mult})</span>
+              <span class="ml-1 text-[#786b5e]">(${garden.memberUids.length}/5 人・最高 ${peakMembers} 人・倍率 ×${mult})</span>
             </div>
             <button id="modal-close" class="text-[#786b5e] font-semibold px-2 py-1">關閉</button>
           </div>
+
+          ${isSoloGroup ? `
+            <div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900">
+              目前團內僅 1 人：僅開放寫隨筆抽團體種子存入背包，待第 2 位成員加入後即解鎖種植、購買裝飾與擴地功能！
+            </div>
+          ` : ''}
 
           <div class="p-2.5 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] flex items-center justify-between">
             <span>邀請碼：<strong class="text-sm tracking-wider text-[#1d4237]">${garden.inviteCode || 'GROUP6'}</strong></span>
@@ -3336,9 +3583,14 @@ function renderModal() {
 
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-[#382e26]">成員今日狀態（今日種子：${gDay.seedsGiven || 0}/3）</span>
+              <span class="font-bold text-[#382e26]">成員今日狀態（今日種子：${gDay.seedsGiven || 0}/${dailyCap}）</span>
               ${!store.isCloud ? `<button id="btn-sim-teammate" class="px-2.5 py-1 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">模擬圈友寫一篇</button>` : ''}
             </div>
+            ${rescuedNames.length > 0 ? `
+              <div class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1d4237] text-[11px] font-semibold">
+                昨日全團無隨筆，感謝 ${rescuedNames.join('、')} 補寫守護了團體小島！
+              </div>
+            ` : ''}
             ${garden.memberUids.map(mUid => {
               const m = garden.members[mUid] || { displayName: mUid, streakCount: 0 };
               const wroteToday = Boolean(gDay.writers && gDay.writers[mUid]);
@@ -3356,7 +3608,7 @@ function renderModal() {
           </div>
 
           <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
-            <div class="font-bold text-amber-900">下個月主題區域投票（每月最後一天開放）</div>
+            <div class="font-bold text-amber-900">下個月主題區域投票（每月最後 3 天開放）</div>
             ${garden.themeVote ? `
               <div class="grid grid-cols-3 gap-1.5">
                 ${Object.keys(catalog.themes).map(th => {
@@ -3367,17 +3619,28 @@ function renderModal() {
                   </button>`;
                 }).join('')}
               </div>
-            ` : `<div class="text-amber-800">${store.isCloud ? '目前非每月最後一天（將於每月最後一天開放投票）' : '目前非每月最後一天（可在「設定 → 時間測試」跳至月底最後一天體驗投票）'}</div>`}
+            ` : `<div class="text-amber-800">${store.isCloud ? '目前非每月最後 3 天（將於每月最後 3 天開放投票）' : '目前非每月最後 3 天（可在「設定 → 時間測試」跳至月底體驗投票）'}</div>`}
           </div>
 
           <div class="pt-2 border-t border-[#e5dec9] space-y-2">
-            <div class="text-[#786b5e]">退出團體時，會在相簿保留當下共用區域的唯讀快照，並選擇新的個人區域主題：</div>
-            <div class="flex gap-2">
-              <select id="sel-leave-theme" class="flex-1 rounded-xl border border-[#e5dec9] bg-white p-2">
-                ${Object.values(catalog.themes).map(t => `<option value="${t.id}">新個人區：${t.name}</option>`).join('')}
-              </select>
-              <button id="btn-leave-group" class="px-3.5 py-2 rounded-xl bg-rose-100 text-rose-800 font-bold">退出團體</button>
-            </div>
+            <div class="text-[#786b5e]" style="text-wrap:pretty">退出團體時，會在相簿保留共用區域唯讀快照並<strong class="text-rose-700">銷毀未種下的本團團體種子與背包中未擺回的本團植物</strong>，同時建立新個人區域（今日內不可再自建新團）：</div>
+            ${isConfirmingLeave ? `
+              <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 space-y-2 text-rose-900">
+                <div class="font-bold">確定要退出「${escapeHtml(garden.name)}」並建立「${escapeHtml(catalog.themes[selectedLeaveTheme]?.name || selectedLeaveTheme)}」個人區嗎？</div>
+                <div class="text-rose-700">退團將立即銷毀 <strong>${groupSeedCount} 顆本團種子</strong> 與 <strong>${groupBackpackPlantsCount} 株背包中尚未擺回的本團植物</strong>（無法復原）。</div>
+                <div class="flex gap-2 justify-end pt-1">
+                  <button type="button" id="btn-leave-cancel" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-[#5c5046] font-semibold">再想想</button>
+                  <button type="button" id="btn-leave-confirm" class="px-3.5 py-1.5 rounded-xl bg-rose-700 text-white font-bold">確認退出</button>
+                </div>
+              </div>
+            ` : `
+              <div class="flex gap-2">
+                <select id="sel-leave-theme" class="flex-1 rounded-xl border border-[#e5dec9] bg-white p-2">
+                  ${Object.values(catalog.themes).map(t => `<option value="${t.id}" ${t.id === selectedLeaveTheme ? 'selected' : ''}>新個人區：${t.name}</option>`).join('')}
+                </select>
+                <button id="btn-leave-group" class="px-3.5 py-2 rounded-xl bg-rose-100 text-rose-800 font-bold whitespace-nowrap shrink-0">退出團體</button>
+              </div>
+            `}
           </div>
         </div>`;
 
@@ -3401,16 +3664,33 @@ function renderModal() {
         };
       });
       const leaveBtn = document.getElementById('btn-leave-group');
-      leaveBtn.onclick = () => {
-        const newTh = document.getElementById('sel-leave-theme').value;
-        runLockedAction(leaveBtn, '退出中...', async () => {
-          await store.leaveGroupGarden(newTh);
-          resetViewingRegion();
-          ui.activeModal = null;
-          showToast('已保存團體快照至相簿，並切換回新個人花園');
-          renderApp();
-        });
-      };
+      if (leaveBtn) {
+        leaveBtn.onclick = () => {
+          const newTh = document.getElementById('sel-leave-theme').value;
+          ui.modalData = { ...(ui.modalData || {}), confirmLeave: true, leaveTheme: newTh };
+          renderModal();
+        };
+      }
+      const leaveCancelBtn = document.getElementById('btn-leave-cancel');
+      if (leaveCancelBtn) {
+        leaveCancelBtn.onclick = () => {
+          ui.modalData = { ...(ui.modalData || {}), confirmLeave: false };
+          renderModal();
+        };
+      }
+      const leaveConfirmBtn = document.getElementById('btn-leave-confirm');
+      if (leaveConfirmBtn) {
+        leaveConfirmBtn.onclick = () => {
+          runLockedAction(leaveConfirmBtn, '退出中...', async () => {
+            await store.leaveGroupGarden(selectedLeaveTheme);
+            resetViewingRegion();
+            ui.activeModal = null;
+            ui.modalData = null;
+            showToast('已保存團體快照至相簿，並切換回新個人花園');
+            renderApp();
+          });
+        };
+      }
     }
     return;
   }
@@ -3464,7 +3744,7 @@ function renderModal() {
             <input id="inp-user-name" type="text" value="${escapeHtml(user.displayName)}" class="flex-1 rounded-xl border border-[#e5dec9] bg-white p-2"/>
             <button id="btn-save-name" class="px-3.5 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-semibold">儲存名稱</button>
           </div>
-          <div class="text-[#786b5e]">換日分界：凌晨 04:00 ・ 目前花園遊戲日：<strong>${todayKey}</strong></div>
+          <div class="text-[#786b5e]">換日分界：凌晨 04:00 ・ 目前花園遊戲日：<strong class="whitespace-nowrap">${todayKey}</strong></div>
         </div>
 
         ${!store.isCloud ? `
@@ -3481,16 +3761,16 @@ function renderModal() {
             </div>
           </div>
 
-          <div class="pt-2 border-t border-[#e5dec9] flex justify-between items-center">
-            <button id="btn-reset-all" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-semibold">重置初始示範資料</button>
-            <button id="btn-switch-mode" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 font-semibold">切換為雲端多人版</button>
+          <div class="pt-2 border-t border-[#e5dec9] flex justify-between items-center gap-2">
+            <button id="btn-reset-all" class="px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-semibold whitespace-nowrap">重置初始示範資料</button>
+            <button id="btn-switch-mode" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 font-semibold whitespace-nowrap">切換為雲端多人版</button>
           </div>
         ` : `
-          <div class="pt-2 border-t border-[#e5dec9] flex justify-between items-center">
-            <span class="text-[#786b5e]">目前登入 ID：<strong>${escapeHtml(user.uid)}</strong></span>
-            <div class="flex gap-2">
-              <button id="btn-switch-mode" class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 font-bold">切換為管理者測試版</button>
-              <button id="btn-logout" class="px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold">登出帳號</button>
+          <div class="pt-2 border-t border-[#e5dec9] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span class="text-[#786b5e] truncate">目前登入 ID：<strong>${escapeHtml(user.uid)}</strong></span>
+            <div class="flex gap-2 justify-end shrink-0">
+              <button id="btn-switch-mode" class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 font-bold whitespace-nowrap">切換為管理者測試版</button>
+              <button id="btn-logout" class="px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-800 font-bold whitespace-nowrap">登出帳號</button>
             </div>
           </div>
         `}
@@ -3645,7 +3925,13 @@ async function boot() {
     ui.screen = 'garden';
     renderApp();
   };
-  document.getElementById('home-garden-card').onclick = enterFullGarden;
+  document.getElementById('home-garden-card').onclick = (e) => {
+    if (e.target.closest('[data-island-retry]')) {
+      islandStage.retryVisibleIsland();
+      return;
+    }
+    enterFullGarden();
+  };
   document.getElementById('btn-enter-fullscreen-garden').onclick = enterFullGarden;
 
   // 防止花園頁雙指手勢觸發瀏覽器整頁放大（連同上下操作列），確保只有花園舞台區域縮放

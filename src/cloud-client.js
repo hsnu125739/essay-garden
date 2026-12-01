@@ -1,7 +1,14 @@
 // 隨筆花園：雲端傳輸深模組（封裝單一 POST text/plain 免預檢請求、逾時中止、永不過期 Session 與 AUTH_INVALID 通知）
 
 export const SESSION_STORAGE_KEY = 'essay_garden_session_v1';
-const DEFAULT_REQUEST_TIMEOUT_MS = 25000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 40000;
+
+export function generateClientMutationId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return `m_${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+  }
+  return `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function createClientError(message, code, cause) {
   const err = new Error(message);

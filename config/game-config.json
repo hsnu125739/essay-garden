@@ -22,6 +22,7 @@
     [30, 2]
   ],
   "overflowWordsPerEnergy": 10,
+  "maxOverflowEnergyPerEssay": 10,
   "milestones": [7, 30, 100, 365],
   "clearWitheredCost": 5,
   "makeUpCost": 30,
@@ -29,7 +30,14 @@
     "personal": 5,
     "group": 6
   },
-  "expansionCosts": [100, 250, 500, 800],
+  "personalExpansionCosts": [60, 140, 220, 330],
+  "groupExpansionCosts": {
+    "1": [100, 200, 300],
+    "2": [200, 400, 550],
+    "3": [300, 550, 800],
+    "4": [400, 750, 1050],
+    "5": [500, 900, 1300]
+  },
   "groupGrowthMultiplier": {
     "1": 1,
     "2": 1.5,

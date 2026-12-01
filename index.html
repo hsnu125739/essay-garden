@@ -12,6 +12,16 @@
       --border-warm: #e5dec9;
       --text-cocoa: #382e26;
     }
+    .hidden { display: none; }
+    .img-skeleton {
+      background: linear-gradient(90deg, #f6f0e4 25%, #ede4d3 50%, #f6f0e4 75%);
+      background-size: 200% 100%;
+      animation: img-skel-shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes img-skel-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
     html, body {
       height: 100%;
       height: 100vh;
@@ -96,7 +106,7 @@
       transform: translate(-50%, 0);
     }
     @media (prefers-reduced-motion: reduce) {
-      .island-float, .card-float, .slot-pulse, .react-pop, .reaction-tray-in, .home-fade-out, .essays-header-in, .essay-row-fly-in { animation: none; }
+      .island-float, .card-float, .slot-pulse, .react-pop, .reaction-tray-in, .home-fade-out, .essays-header-in, .essay-row-fly-in, .img-skeleton { animation: none; }
     }
     .cozy-card {
       background: var(--surface-cream);
@@ -210,8 +220,8 @@
   </style>
 </head>
 <body class="h-full h-screen h-[100dvh] antialiased select-none flex justify-center overflow-hidden">
-  <!-- 手機直式主容器（內含柔和動態天候與背景） -->
-  <div id="app-container" class="w-full max-w-md h-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col relative overflow-hidden bg-theme-morning">
+  <!-- 全螢幕天候動態天空容器（桌面版滿版延伸，內部操作欄與主舞台維持置中） -->
+  <div id="app-container" class="w-full h-full h-screen h-[100dvh] max-h-[100dvh] flex flex-col relative overflow-hidden bg-theme-morning">
 
     <!-- 後景動態層（小島與卡片背後，z-0） -->
     <div id="dynamic-bg-layer" class="pointer-events-none absolute inset-0 overflow-hidden" style="z-index: 0;"></div>
@@ -220,7 +230,7 @@
     <div id="dynamic-fg-layer" class="pointer-events-none absolute inset-0 overflow-hidden" style="z-index: 25;"></div>
 
     <!-- 頂部優先事件提示條 -->
-    <button id="priority-banner" class="hidden z-20 w-full bg-[#df8a2b] text-white text-xs font-semibold px-4 py-2.5 text-left shadow-sm transition hover:brightness-105"></button>
+    <button id="priority-banner" class="hidden z-20 w-full max-w-md mx-auto bg-[#df8a2b] text-white text-xs font-semibold px-4 py-2.5 text-left shadow-sm transition hover:brightness-105"></button>
 
     <!-- Toast 訊息 -->
     <div id="toast-bar" class="hidden pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-50 w-max max-w-[calc(100vw-24px)] text-center bg-[#1d4237]/95 text-[#fffdf8] text-xs font-medium px-4 py-2.5 rounded-full shadow-lg border border-white/15"></div>
@@ -229,7 +239,7 @@
     <div id="reaction-tray" class="hidden fixed z-50 px-1.5 py-1 rounded-full bg-[#fffdf8]/95 backdrop-blur-md border border-[#e5dec9] shadow-xl flex items-center justify-between select-none" role="menu" aria-label="選擇心情反應"></div>
 
     <!-- ==================== 首頁（連續天空場景：上方浮動隨筆，下方延伸至底的 3D 懸浮花園島 + 懸浮資訊膠囊） ==================== -->
-    <main id="screen-home" class="relative flex-1 flex flex-col px-4 pt-3 pb-0">
+    <main id="screen-home" class="relative w-full max-w-md mx-auto flex-1 flex flex-col px-4 pt-3 pb-0">
       <!-- 上半部天空群組：單列整合撰寫欄與設定鈕、天空浮動隨筆輪播（z-30 確保高於前景雲朵 z-25，不遮蔽卡片） -->
       <section class="relative z-30 space-y-2.5">
         <div class="flex items-center gap-2">
@@ -267,7 +277,7 @@
     </main>
 
     <!-- ==================== 全螢幕花園頁（含左右切換月份箭頭、下方資訊與自製 SVG 導覽列） ==================== -->
-    <main id="screen-garden" class="hidden flex-1 flex flex-col justify-between relative">
+    <main id="screen-garden" class="hidden w-full max-w-md mx-auto flex-1 flex flex-col justify-between relative">
       <!-- 頂部導覽列（z-30 確保高於前景動態層 z-25，絕不被泡泡或雨絲遮擋） -->
       <header class="relative z-30 px-4 py-2.5 bg-[#fffdf8]/85 backdrop-blur border-b border-[#e5dec9] flex items-center justify-between gap-2 text-xs">
         <button id="btn-back-home" class="cozy-pill px-2.5 py-1.5 rounded-xl text-[#382e26] font-semibold flex items-center gap-1 shrink-0"></button>
@@ -318,7 +328,7 @@
     </main>
 
     <!-- ==================== 所有隨筆頁（按月份呈現，依日期由新到舊每日一列，每列可左右滑動，同屏約顯示 3 列） ==================== -->
-    <main id="screen-essays" class="hidden z-10 flex-1 flex flex-col h-full max-h-full h-[100dvh] max-h-[100dvh] overflow-hidden relative">
+    <main id="screen-essays" class="hidden z-10 w-full max-w-md mx-auto flex-1 flex flex-col h-full max-h-full h-[100dvh] max-h-[100dvh] overflow-hidden relative">
       <header class="shrink-0 relative z-30 px-3 py-3 bg-[#fffdf8]/85 backdrop-blur border-b border-[#e5dec9] flex items-center justify-between gap-2 text-xs">
         <button type="button" id="btn-essays-back-home" title="返回首頁" aria-label="返回首頁" class="shrink-0 w-8 h-8 rounded-xl cozy-pill text-[#382e26] flex items-center justify-center hover:bg-white active:scale-95 transition"></button>
         <div class="flex-1 min-w-0 flex items-center justify-center gap-1.5">
@@ -340,6 +350,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261130e"></script>
+  <script type="module" src="./src/app.js?v=20261201a"></script>
 </body>
 </html>
