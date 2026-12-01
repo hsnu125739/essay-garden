@@ -23,7 +23,7 @@ import {
   isGroupSoloRestricted,
   getExpansionCost,
   getActiveSeedBag
-} from './engine.js?v=20261201b';
+} from './engine.js?v=20261201c';
 import {
   createMemoryStorage,
   DEMO_ESSAY_ID,
@@ -36,8 +36,8 @@ import {
   readActiveBgTheme,
   writeActiveBgTheme,
   clearUserPrefs
-} from './store.js?v=20261201b';
-import { CloudClient, generateClientMutationId } from './cloud-client.js?v=20261201b';
+} from './store.js?v=20261201c';
+import { CloudClient, generateClientMutationId } from './cloud-client.js?v=20261201c';
 
 export { USER_PREFS_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';

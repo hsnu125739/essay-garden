@@ -17,13 +17,13 @@ import {
   getDailySeedCap,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261201b';
-import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201b';
-import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201b';
-import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201b';
-import { bgManager } from './bg-manager.js?v=20261201b';
+} from './engine.js?v=20261201c';
+import { GardenStore, DEMO_ESSAY_ID } from './store.js?v=20261201c';
+import { CloudGardenStore, CLOUD_STATE_STORAGE_KEY } from './cloud-store.js?v=20261201c';
+import { SESSION_STORAGE_KEY } from './cloud-client.js?v=20261201c';
+import { bgManager } from './bg-manager.js?v=20261201c';
 
-const ASSET_VER = '20261201b';
+const ASSET_VER = '20261201c';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -34,11 +34,11 @@ const RARITY_ZH = {
 };
 
 const CARD_STYLES = [
-  { id: 'card1', name: '雛菊霧藍', bg: '#fbeedf', swatchBg: '#d9e8f5', accent: '#628bb0', motif: '<circle cx="14" cy="11" r="3" fill="#fff"/><circle cx="14" cy="11" r="1.4" fill="#f59e0b"/>' },
+  { id: 'card1', name: '雛菊霧藍', bg: '#fbeedf', swatchBg: '#8b9ac8', accent: '#628bb0', motif: '<g fill="#fff"><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(60 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(120 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(180 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(240 14 11)"/><ellipse cx="14" cy="8.1" rx="1.15" ry="1.65" transform="rotate(300 14 11)"/></g><circle cx="14" cy="11" r="1.75" fill="#f5b841"/>' },
   { id: 'card2', name: '晴空雲朵', bg: '#faf1e5', swatchBg: '#cce7f5', accent: '#5b9ec4', motif: '<path d="M9 14h10a2.5 2.5 0 0 0-.4-4.9A3.5 3.5 0 0 0 12 8.5 2.8 2.8 0 0 0 9 14z" fill="#fff"/>' },
-  { id: 'card3', name: '暖棕咖啡', bg: '#fcf3e4', swatchBg: '#e8d2b8', accent: '#8c6239', motif: '<rect x="10" y="7" width="8" height="7" rx="2" fill="#8c6239" opacity=".8"/><path d="M18 9h1.5a1.5 1.5 0 0 1 0 3H18" fill="none" stroke="#8c6239" stroke-width="1.2"/>' },
+  { id: 'card3', name: '暖棕咖啡', bg: '#fcf3e4', swatchBg: '#e8d2b8', accent: '#8c6239', motif: '<g opacity=".85" fill="#8c6239" stroke="#8c6239"><path stroke="none" d="M10.5 7.9a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5l-.3 3.2a2.6 2.6 0 0 1-2.6 2.5h-.2a2.6 2.6 0 0 1-2.6-2.5z"/><path fill="none" stroke-width=".85" stroke-linecap="round" d="M16.35 8.85c1.1 0 1.35.55 1.35 1.35s-.3 1.35-1.55 1.35"/><path stroke="none" d="M9.8 14.2h7.4a1.2 1.2 0 0 1-1.1.85h-5.2a1.2 1.2 0 0 1-1.1-.85z"/></g>' },
   { id: 'card4', name: '抹茶格紋', bg: '#fbf0e0', swatchBg: '#cfe6cf', accent: '#4d7c5b', motif: '<path d="M0 7h28M0 13h28M9 0v20M19 0v20" stroke="#7fb089" stroke-width="1" opacity=".6"/>' },
-  { id: 'card5', name: '蜂蜜暖黃', bg: '#faefe0', swatchBg: '#fde4a6', accent: '#c9861d', motif: '<polygon points="14,5 19,8 19,14 14,17 9,14 9,8" fill="#f59e0b" opacity=".75"/>' },
+  { id: 'card5', name: '蜂蜜暖黃', bg: '#faefe0', swatchBg: '#fde4a6', accent: '#c9861d', motif: '<polygon points="14,6.7 17.65,8.85 17.65,13.15 14,15.3 10.35,13.15 10.35,8.85" fill="#f59e0b" opacity=".75"/>' },
   { id: 'card6', name: '櫻花愛心', bg: '#fbefe0', swatchBg: '#f9d8e2', accent: '#c45c7d', motif: '<path d="M14 15.5s-4.5-2.8-4.5-5.8a2.5 2.5 0 0 1 4.5-1.5 2.5 2.5 0 0 1 4.5 1.5c0 3-4.5 5.8-4.5 5.8z" fill="#e57297"/>' },
   { id: 'card7', name: '星空彎月', bg: '#faf1e4', swatchBg: '#d7d5ef', accent: '#585399', motif: '<path d="M15.5 6.5a4.5 4.5 0 1 0 3 7.5 3.6 3.6 0 1 1-3-7.5z" fill="#facc15"/>' }
 ];
