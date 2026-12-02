@@ -15,18 +15,18 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261202e';
-import { DEMO_ESSAY_ID } from './store.js?v=20261202e';
-import { createGardenStore } from './cloud-store.js?v=20261202e';
-import { bgManager } from './bg-manager.js?v=20261202e';
+} from './engine.js?v=20261202f';
+import { DEMO_ESSAY_ID } from './store.js?v=20261202f';
+import { createGardenStore } from './cloud-store.js?v=20261202f';
+import { bgManager } from './bg-manager.js?v=20261202f';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261202e';
-import { createReactionTray } from './reaction-tray.js?v=20261202e';
+} from './island-stage.js?v=20261202f';
+import { createReactionTray } from './reaction-tray.js?v=20261202f';
 
-const ASSET_VER = '20261202e';
+const ASSET_VER = '20261202f';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -330,8 +330,8 @@ function icon(name, cls = 'w-4 h-4', style = '') {
       <circle cx="15.9" cy="9.4" r="2.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7"/>
       <path d="M15.4 14.4C17.6 14.6 19.4 16.1 19.7 18.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>`,
     settings: `
-      <path d="M12 3.2C12.9 3.2 13.4 4.2 14.2 4.5C15 4.8 16.1 4.2 16.8 4.8C17.5 5.4 17 6.5 17.4 7.3C17.8 8.1 19 8.4 19.2 9.3C19.4 10.2 18.4 11 18.4 12C18.4 13 19.4 13.8 19.2 14.7C19 15.6 17.8 15.9 17.4 16.7C17 17.5 17.5 18.6 16.8 19.2C16.1 19.8 15 19.2 14.2 19.5C13.4 19.8 12.9 20.8 12 20.8C11.1 20.8 10.6 19.8 9.8 19.5C9 19.2 7.9 19.8 7.2 19.2C6.5 18.6 7 17.5 6.6 16.7C6.2 15.9 5 15.6 4.8 14.7C4.6 13.8 5.6 13 5.6 12C5.6 11 4.6 10.2 4.8 9.3C5 8.4 6.2 8.1 6.6 7.3C7 6.5 6.5 5.4 7.2 4.8C7.9 4.2 9 4.8 9.8 4.5C10.6 4.2 11.1 3.2 12 3.2Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-      <circle cx="12" cy="12" r="2.8" fill="#fffdf8" stroke="currentColor" stroke-width="1.8"/>`,
+      <path d="M10.29 5.31L10.76 3.19L13.24 3.19L13.71 5.31L15.52 6.07L17.35 4.89L19.11 6.65L17.93 8.48L18.69 10.29L20.81 10.76L20.81 13.24L18.69 13.71L17.93 15.52L19.11 17.35L17.35 19.11L15.52 17.93L13.71 18.69L13.24 20.81L10.76 20.81L10.29 18.69L8.48 17.93L6.65 19.11L4.89 17.35L6.07 15.52L5.31 13.71L3.19 13.24L3.19 10.76L5.31 10.29L6.07 8.48L4.89 6.65L6.65 4.89L8.48 6.07Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <circle cx="12" cy="12" r="3" fill="#fffdf8" stroke="currentColor" stroke-width="1.8"/>`,
     lock: `
       <rect x="5.4" y="10.4" width="13.2" height="9.6" rx="3.2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8"/>
       <path d="M8.4 10.4V7.6C8.4 5.5 10 4 12 4C14 4 15.6 5.5 15.6 7.6V10.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -470,7 +470,7 @@ function renderPlantPreviewHTML(sp, plantState = null, { clearSkeleton = false }
 // 3. 主畫面與全螢幕花園渲染
 // ============================================================================
 function initStaticIcons() {
-  document.getElementById('btn-home-settings').innerHTML = icon('settings', 'w-4 h-4 text-[#2b5e4e]');
+  document.getElementById('btn-home-settings').innerHTML = icon('settings', 'w-[22px] h-[22px] text-[#2b5e4e]');
   document.getElementById('home-prev-month').innerHTML = icon('chevLeft', 'w-7 h-7');
   document.getElementById('home-next-month').innerHTML = icon('chevRight', 'w-7 h-7');
   document.getElementById('btn-enter-fullscreen-garden').innerHTML = `${icon('expand', 'w-3 h-3 text-[#2b5e4e]')}<span>佈置</span>`;
