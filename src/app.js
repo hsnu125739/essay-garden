@@ -15,18 +15,18 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261202f';
-import { DEMO_ESSAY_ID } from './store.js?v=20261202f';
-import { createGardenStore } from './cloud-store.js?v=20261202f';
-import { bgManager } from './bg-manager.js?v=20261202f';
+} from './engine.js?v=20261202g';
+import { DEMO_ESSAY_ID } from './store.js?v=20261202g';
+import { createGardenStore } from './cloud-store.js?v=20261202g';
+import { bgManager } from './bg-manager.js?v=20261202g';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261202f';
-import { createReactionTray } from './reaction-tray.js?v=20261202f';
+} from './island-stage.js?v=20261202g';
+import { createReactionTray } from './reaction-tray.js?v=20261202g';
 
-const ASSET_VER = '20261202f';
+const ASSET_VER = '20261202g';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -2215,6 +2215,7 @@ function renderModal() {
     const activeReg = garden.regions[garden.activeRegionId];
     const viewGarden = store.getGarden(ui.viewingGardenId) || garden;
     const decorReg = viewGarden.regions[ui.viewingRegionId] || activeReg;
+    const isViewingActiveRegion = viewGarden.id === garden.id && decorReg.id === activeReg.id && decorReg.status === 'active';
     const isSoloActive = store.isGroupSoloRestricted(garden);
     const isSoloDecor = store.isGroupSoloRestricted(viewGarden);
     const { commonItems, themeItems } = getDecorItemsForRegion(decorReg);
@@ -2244,7 +2245,7 @@ function renderModal() {
     const expCost = store.getExpansionCost(garden, activeReg);
     const peakMembers = store.getPeakMemberCount(garden);
     const expandPreview = activeReg.size < 9 ? previewForbiddenExpansionRecall(activeReg, activeReg.size + 1, config) : null;
-    const isConfirmingExpand = Boolean(ui.modalData?.confirmExpand && expandPreview?.totalAffected > 0);
+    const isConfirmingExpand = Boolean(isViewingActiveRegion && ui.modalData?.confirmExpand && expandPreview?.totalAffected > 0);
     const bgThemes = bgManager.getThemeCatalog();
     const unlockedBgList = store.getUnlockedBgThemes();
     const activeBg = store.getActiveBgTheme();
@@ -2263,17 +2264,19 @@ function renderModal() {
           </div>
         ` : ''}
 
-        <div class="p-3 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-2">
+        <div class="p-3 rounded-2xl bg-[#f6f0e4] border border-[#e5dec9] space-y-2 ${isViewingActiveRegion ? '' : 'opacity-60'}">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <div class="font-bold text-[#1d4237]">擴充當月區域地塊（目前 ${activeReg.size}×${activeReg.size}，上限 9×9）</div>
-              <div class="text-[#786b5e]">已擴充 ${activeReg.expansions} 次${garden.type === 'group' ? `（團體依歷史最高 ${peakMembers} 人計費）` : ''}</div>
+              <div class="font-bold text-[#1d4237]">擴充當月區域地塊</div>
+              <div class="text-[#786b5e]">目前 ${activeReg.size}×${activeReg.size}，上限 9×9${garden.type === 'group' ? `（團體依歷史最高 ${peakMembers} 人計費）` : ''}</div>
             </div>
-            ${activeReg.size < 9 && expCost !== null ? (
-              isSoloActive
-                ? `<button type="button" disabled class="px-3 py-2 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold shrink-0 cursor-not-allowed">滿 2 人開放</button>`
-                : (isConfirmingExpand ? '' : `<button id="btn-shop-expand" class="px-3.5 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold shrink-0">擴地 (${expCost} 能量)</button>`)
-            ) : `<span class="text-[#2b5e4e] font-bold">已達最大 (9×9)</span>`}
+            ${!isViewingActiveRegion
+              ? `<button type="button" disabled class="px-3 py-2 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold shrink-0 cursor-not-allowed">僅限當月擴地</button>`
+              : (activeReg.size < 9 && expCost !== null ? (
+                isSoloActive
+                  ? `<button type="button" disabled class="px-3 py-2 rounded-xl bg-[#ece6da] text-[#8b7e70] font-semibold shrink-0 cursor-not-allowed">滿 2 人開放</button>`
+                  : (isConfirmingExpand ? '' : `<button id="btn-shop-expand" class="px-3.5 py-2 rounded-xl bg-[#2b5e4e] text-[#fffdf8] font-bold shrink-0">擴地 (${expCost} 能量)</button>`)
+              ) : `<span class="text-[#2b5e4e] font-bold">已達最大 (9×9)</span>`)}
           </div>
           ${isConfirmingExpand ? `
             <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
