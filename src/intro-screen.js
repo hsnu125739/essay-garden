@@ -5,6 +5,77 @@ const STYLE_ID = 'essay-garden-intro-styles';
 const VALID_ISLANDS = new Set(['forest', 'flowerbed', 'oasis']);
 const VALID_SKIES = new Set(['morning', 'sunset', 'night', 'rain', 'bubbles', 'snow']);
 
+const CLOUD_RATIO = 360 / 240;
+const CLOUD_PATHS = [
+  'M4 240C2 178 24 128 64 116C74 72 114 42 162 46C198 20 250 28 276 68C314 74 344 108 352 152C358 184 358 214 356 240Z',
+  'M4 240C4 182 28 134 72 126C92 78 140 44 190 54C226 24 278 38 296 82C330 92 352 128 354 170C356 196 356 220 356 240Z',
+  'M4 240C2 174 26 122 76 110C100 62 150 32 204 44C244 22 292 42 308 86C338 100 354 136 354 176C356 202 356 222 356 240Z'
+];
+const CLOUD_TIERS = ['far', 'mid', 'near'];
+const FILL_BY_TIER = {
+  far: 'var(--intro-mist-far)',
+  mid: 'var(--intro-mist-mid)',
+  near: 'var(--intro-mist-near)'
+};
+
+/**
+ * 無 DOM 純幾何計算：依視窗寬高算出嚴格等比（1.5:1）且隨長寬比自動增補排數與欄數的雲霧配置。
+ */
+export function computeIntroCloudLayout(vw, vh) {
+  const safeW = Math.max(240, Number(vw) || 375);
+  const safeH = Math.max(320, Number(vh) || 667);
+  const cloudH = Math.max(180, Math.min(safeW * 0.62, safeH * 0.44, 380));
+  const cloudW = cloudH * CLOUD_RATIO;
+
+  const startY = Math.round(safeH * 0.02);
+  const endY = safeH - cloudH * 0.80;
+  const spanY = Math.max(0, endY - startY);
+  const maxRowStep = cloudH * 0.56;
+  const rows = Math.max(3, Math.ceil(spanY / maxRowStep) + 1);
+  const rowStep = rows > 1 ? spanY / (rows - 1) : 0;
+
+  const halfSpan = safeW * 0.5 + cloudW * 0.22;
+  const maxColStep = cloudW * 0.62;
+  const colsPerSide = Math.max(1, Math.ceil(Math.max(0, halfSpan - cloudW) / maxColStep) + 1);
+
+  const outerBleed = cloudW * 0.18;
+  const innerTargetLeft = safeW * 0.5 + cloudW * 0.24 - cloudW;
+  const colStep = colsPerSide > 1 ? Math.max(cloudW * 0.32, (innerTargetLeft + outerBleed) / (colsPerSide - 1)) : 0;
+
+  const clouds = [];
+  for (let r = 0; r < rows; r += 1) {
+    const tierIdx = Math.min(2, Math.floor(((r + 0.5) * 3) / rows));
+    const tier = CLOUD_TIERS[tierIdx];
+    const baseTop = startY + r * rowStep;
+    const rowShiftPx = (r % 2 === 1 ? -1 : 1) * cloudW * 0.03;
+
+    for (let c = 0; c < colsPerSide; c += 1) {
+      clouds.push({
+        side: 'l',
+        tier,
+        leftPx: -outerBleed + rowShiftPx + c * colStep,
+        topPx: baseTop,
+        widthPx: cloudW,
+        heightPx: cloudH,
+        variant: (r + c) % CLOUD_PATHS.length,
+        flip: false
+      });
+      clouds.push({
+        side: 'r',
+        tier,
+        leftPx: safeW + outerBleed - cloudW + rowShiftPx - c * colStep,
+        topPx: baseTop + cloudH * 0.07,
+        widthPx: cloudW,
+        heightPx: cloudH,
+        variant: (r + c + 1) % CLOUD_PATHS.length,
+        flip: true
+      });
+    }
+  }
+
+  return { cloudW, cloudH, rows, colsPerSide, clouds };
+}
+
 const DEFAULT_TIMERS = {
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (id) => globalThis.clearTimeout(id)
@@ -255,42 +326,45 @@ const INTRO_CSS = `
   }
   #intro-overlay.is-parting .intro-mist-tint { opacity: 0; }
 
+  #intro-overlay .intro-mist-clouds {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
   #intro-overlay .intro-mist-cloud {
     position: absolute;
     pointer-events: none;
     will-change: transform, opacity;
-    filter: drop-shadow(0 4px 10px rgba(32, 56, 48, 0.06));
+    filter: drop-shadow(0 -3px 8px rgba(32, 56, 48, 0.055));
   }
-  #intro-overlay .intro-mist-fl {
-    top: -6%; left: -12%; width: 108%; height: 68%; opacity: 0.94; z-index: 2;
+  #intro-overlay .intro-mist-cloud[data-tier="far"] {
+    opacity: 1;
+    z-index: 2;
     transition: transform 1500ms cubic-bezier(0.32, 0.08, 0.2, 1), opacity 480ms ease-in 980ms;
   }
-  #intro-overlay .intro-mist-fr {
-    top: 2%; right: -12%; width: 108%; height: 68%; opacity: 0.94; z-index: 2;
-    transition: transform 1500ms cubic-bezier(0.32, 0.08, 0.2, 1), opacity 480ms ease-in 980ms;
-  }
-  #intro-overlay .intro-mist-ml {
-    top: 20%; left: -14%; width: 108%; height: 78%; opacity: 0.95; z-index: 3;
+  #intro-overlay .intro-mist-cloud[data-tier="mid"] {
+    opacity: 1;
+    z-index: 3;
     transition: transform 1180ms cubic-bezier(0.32, 0.08, 0.2, 1), opacity 420ms ease-in 720ms;
   }
-  #intro-overlay .intro-mist-mr {
-    top: 24%; right: -14%; width: 108%; height: 78%; opacity: 0.95; z-index: 3;
-    transition: transform 1180ms cubic-bezier(0.32, 0.08, 0.2, 1), opacity 420ms ease-in 720ms;
-  }
-  #intro-overlay .intro-mist-nl {
-    bottom: -8%; left: -10%; width: 108%; height: 54%; opacity: 0.98; z-index: 4;
+  #intro-overlay .intro-mist-cloud[data-tier="near"] {
+    opacity: 1;
+    z-index: 4;
     transition: transform 860ms cubic-bezier(0.32, 0.08, 0.2, 1), opacity 360ms ease-in 480ms;
   }
-  #intro-overlay .intro-mist-nr {
-    bottom: -9%; right: -10%; width: 108%; height: 54%; opacity: 0.98; z-index: 4;
-    transition: transform 860ms cubic-bezier(0.32, 0.08, 0.2, 1), opacity 360ms ease-in 480ms;
+  #intro-overlay.is-parting .intro-mist-cloud[data-tier="far"] {
+    transform: translate3d(calc(var(--intro-dir, -1) * 104vw), -6px, 0);
+    opacity: 0;
   }
-  #intro-overlay.is-parting .intro-mist-fl { transform: translate3d(-104%, -6px, 0); opacity: 0; }
-  #intro-overlay.is-parting .intro-mist-fr { transform: translate3d(104%, -6px, 0); opacity: 0; }
-  #intro-overlay.is-parting .intro-mist-ml { transform: translate3d(-115%, 0, 0); opacity: 0; }
-  #intro-overlay.is-parting .intro-mist-mr { transform: translate3d(115%, 0, 0); opacity: 0; }
-  #intro-overlay.is-parting .intro-mist-nl { transform: translate3d(-126%, 6px, 0); opacity: 0; }
-  #intro-overlay.is-parting .intro-mist-nr { transform: translate3d(126%, 6px, 0); opacity: 0; }
+  #intro-overlay.is-parting .intro-mist-cloud[data-tier="mid"] {
+    transform: translate3d(calc(var(--intro-dir, -1) * 116vw), 0, 0);
+    opacity: 0;
+  }
+  #intro-overlay.is-parting .intro-mist-cloud[data-tier="near"] {
+    transform: translate3d(calc(var(--intro-dir, -1) * 128vw), 6px, 0);
+    opacity: 0;
+  }
 
   #intro-overlay .intro-sky-deco {
     display: none;
@@ -418,30 +492,23 @@ function injectStylesOnce() {
   document.head.appendChild(style);
 }
 
+function renderMistCloudsMarkup(vw, vh) {
+  const { clouds } = computeIntroCloudLayout(vw, vh);
+  return clouds.map((c) => {
+    const dir = c.side === 'r' ? 1 : -1;
+    const path = `<path d="${CLOUD_PATHS[c.variant % CLOUD_PATHS.length]}" fill="${FILL_BY_TIER[c.tier]}"/>`;
+    const body = c.flip ? `<g transform="translate(360 0) scale(-1 1)">${path}</g>` : path;
+    return `<svg class="intro-mist-cloud" data-tier="${c.tier}" viewBox="0 0 360 240" fill="none" style="left:${c.leftPx.toFixed(1)}px;top:${c.topPx.toFixed(1)}px;width:${c.widthPx.toFixed(1)}px;height:${c.heightPx.toFixed(1)}px;--intro-dir:${dir};">${body}</svg>`;
+  }).join('');
+}
+
 function buildOverlayMarkup() {
   const flakeSvg = (size) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M20.7 7L3.3 17"/><path d="M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/></svg>`;
 
   return `
     <div class="intro-mist-tint"></div>
-    <svg class="intro-mist-cloud intro-mist-fl" viewBox="0 0 360 220" preserveAspectRatio="none" fill="none">
-      <path d="M-20 175C-10 112 36 74 90 80C112 38 164 20 212 42C248 58 264 94 260 128C294 134 322 158 320 186C318 212 -26 212 -20 175Z" fill="var(--intro-mist-far)"/>
-    </svg>
-    <svg class="intro-mist-cloud intro-mist-fr" viewBox="0 0 360 220" preserveAspectRatio="none" fill="none">
-      <path d="M380 175C370 112 324 74 270 80C248 38 196 20 148 42C112 58 96 94 100 128C66 134 38 158 40 186C42 212 386 212 380 175Z" fill="var(--intro-mist-far)"/>
-    </svg>
-    <svg class="intro-mist-cloud intro-mist-ml" viewBox="0 0 360 220" preserveAspectRatio="none" fill="none">
-      <path d="M-26 172C-18 110 28 72 84 82C114 40 172 30 214 58C246 80 258 116 250 150C284 158 308 180 302 204H-26V172Z" fill="var(--intro-mist-mid)"/>
-    </svg>
-    <svg class="intro-mist-cloud intro-mist-mr" viewBox="0 0 360 220" preserveAspectRatio="none" fill="none">
-      <path d="M386 172C378 110 332 72 276 82C246 40 188 30 146 58C114 80 102 116 110 150C76 158 52 180 58 204H386V172Z" fill="var(--intro-mist-mid)"/>
-    </svg>
-    <svg class="intro-mist-cloud intro-mist-nl" viewBox="0 0 360 230" preserveAspectRatio="none" fill="none">
-      <path d="M-25 186C-15 118 32 82 88 92C118 46 176 34 222 64C256 86 270 126 262 162C298 168 324 190 318 216H-25V186Z" fill="var(--intro-mist-near)"/>
-    </svg>
-    <svg class="intro-mist-cloud intro-mist-nr" viewBox="0 0 360 230" preserveAspectRatio="none" fill="none">
-      <path d="M385 186C375 118 328 82 272 92C242 46 184 34 138 64C104 86 90 126 98 162C62 168 36 190 42 216H385V186Z" fill="var(--intro-mist-near)"/>
-    </svg>
+    <div class="intro-mist-clouds" aria-hidden="true"></div>
 
     <div class="intro-sky-deco intro-sky-deco-rain" aria-hidden="true">
       <svg class="intro-deco-rainbow" viewBox="0 0 340 200" fill="none">
@@ -656,6 +723,14 @@ export function createIntroScreen({
       overlayEl.parentElement?.setAttribute('data-intro-drawing', 'true');
       overlayEl.classList.remove('intro-preload', 'is-parting', 'is-hidden');
       overlayEl.setAttribute('aria-hidden', 'false');
+
+      const cloudsWrap = overlayEl.querySelector('.intro-mist-clouds');
+      if (cloudsWrap) {
+        const vw = overlayEl.clientWidth || globalThis.innerWidth || 375;
+        const vh = overlayEl.clientHeight || globalThis.innerHeight || 667;
+        cloudsWrap.innerHTML = renderMistCloudsMarkup(vw, vh);
+      }
+
       resetAnimation(overlayEl);
       bindListeners();
 

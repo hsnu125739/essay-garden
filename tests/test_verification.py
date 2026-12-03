@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261203a"
+ASSET_VER = "20261203b"
 
 
 def load_text(name):
@@ -913,8 +913,36 @@ const zeroDef = clampIslandPanMetrics({
 });
 assert.deepEqual(zeroDef, { x: 12, y: -8 });
 
-// 無 DOM 環境匯入 intro-screen.js 驗證 createIntroCycle 狀態機契約
-const { createIntroCycle } = await import('./src/intro-screen.js');
+// 無 DOM 環境匯入 intro-screen.js 驗證 createIntroCycle 狀態機與雲霧動態等比排版幾何
+const { createIntroCycle, computeIntroCloudLayout } = await import('./src/intro-screen.js');
+
+{
+  const small = computeIntroCloudLayout(340, 420);
+  const mobile = computeIntroCloudLayout(375, 812);
+  const tall = computeIntroCloudLayout(412, 915);
+  const desk = computeIntroCloudLayout(1280, 800);
+  const wide = computeIntroCloudLayout(1920, 1080);
+
+  for (const [label, w, h, res] of [
+    ['small', 340, 420, small],
+    ['mobile', 375, 812, mobile],
+    ['tall', 412, 915, tall],
+    ['desk', 1280, 800, desk],
+    ['wide', 1920, 1080, wide]
+  ]) {
+    const tiers = new Set();
+    let maxBottom = 0;
+    for (const c of res.clouds) {
+      assert.ok(Math.abs(c.widthPx / c.heightPx - 1.5) < 0.01, `${label} cloud ratio distorted: ${c.widthPx}/${c.heightPx}`);
+      tiers.add(c.tier);
+      maxBottom = Math.max(maxBottom, c.topPx + c.heightPx);
+    }
+    assert.deepEqual([...tiers].sort(), ['far', 'mid', 'near'], `${label} missing parallax tier`);
+    assert.ok(maxBottom >= h, `${label} bottom edge uncovered: ${maxBottom} < ${h}`);
+  }
+  assert.ok(tall.rows >= 5 && tall.rows > small.rows, `tall phone rows should exceed small stage (${tall.rows} vs ${small.rows})`);
+  assert.ok(desk.colsPerSide >= 2, `desktop should render >= 2 columns per side, got ${desk.colsPerSide}`);
+}
 function makeFakeTimers() {
   let now = 0;
   let seq = 1;
@@ -1569,6 +1597,12 @@ function makeFakeTimers() {
         assert intro_meta["island"] == "forest" and intro_meta["sky"] == "night" and "迷霧森林" in intro_meta["label"], f"Unexpected intro meta: {intro_meta}"
 
         intro_page.wait_for_timeout(1500)
+        mob_clouds = intro_page.evaluate("""() => [...document.querySelectorAll('#intro-overlay .intro-mist-cloud')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { ratio: r.width / r.height, tier: el.dataset.tier };
+        })""")
+        assert len(mob_clouds) >= 10, f"Expected >= 10 clouds at 375x812, got {len(mob_clouds)}"
+        assert all(abs(c["ratio"] - 1.5) < 0.02 for c in mob_clouds), f"Mobile clouds stretched: {mob_clouds}"
         intro_page.screenshot(path=r"C:\Users\wl020\.gemini\antigravity\brain\acad0bbe-0c13-477a-8601-74b5f99f62f8\verify_game_intro_mobile.png")
 
         intro_page.wait_for_timeout(1150)  # t ~ 2650ms (round 2 redraw started while 3.2s delay pending)
@@ -1588,11 +1622,41 @@ function makeFakeTimers() {
         intro_page.reload(wait_until="domcontentloaded")
         intro_page.wait_for_selector("#intro-overlay[data-island='forest']", timeout=3000)
         intro_page.wait_for_timeout(1500)
+        desk_clouds = intro_page.evaluate("""() => [...document.querySelectorAll('#intro-overlay .intro-mist-cloud')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { ratio: r.width / r.height, tier: el.dataset.tier };
+        })""")
+        assert len(desk_clouds) >= 12, f"Expected >= 12 clouds at 1280x800, got {len(desk_clouds)}"
+        assert all(abs(c["ratio"] - 1.5) < 0.02 for c in desk_clouds), f"Desktop clouds stretched: {desk_clouds}"
         intro_page.screenshot(path=r"C:\Users\wl020\.gemini\antigravity\brain\acad0bbe-0c13-477a-8601-74b5f99f62f8\verify_game_intro_desktop.png")
         intro_page.wait_for_function("() => window.__introScreen.getState().isReady === true", timeout=3000)
         intro_page.click("#intro-overlay")
         intro_page.wait_for_function("() => window.__introScreen.getState().phase === 'done'", timeout=3000)
         assert intro_page.locator("#intro-overlay").is_hidden()
+
+        # 超長手機 (412x915 晴空+春櫻花圃) 實機比例截圖驗證
+        intro_page.evaluate("""() => {
+          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
+          const uid = raw.currentUserId;
+          const u = raw.users[uid];
+          const g = raw.gardens[u.activeGardenId];
+          g.regions[g.activeRegionId].theme = 'flowerbed';
+          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
+          localStorage.setItem('essay_garden_user_prefs_v1', JSON.stringify({
+            [uid]: { activeBgTheme: 'morning', updatedAt: Date.now() }
+          }));
+        }""")
+        intro_page.set_viewport_size({"width": 412, "height": 915})
+        intro_page.reload(wait_until="domcontentloaded")
+        intro_page.wait_for_selector("#intro-overlay[data-island='flowerbed']", timeout=3000)
+        intro_page.wait_for_timeout(1500)
+        tall_clouds = intro_page.evaluate("""() => [...document.querySelectorAll('#intro-overlay .intro-mist-cloud')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { ratio: r.width / r.height, tier: el.dataset.tier };
+        })""")
+        assert len(tall_clouds) >= 10, f"Expected >= 10 clouds at 412x915, got {len(tall_clouds)}"
+        assert all(abs(c["ratio"] - 1.5) < 0.02 for c in tall_clouds), f"Tall phone clouds stretched: {tall_clouds}"
+        intro_page.screenshot(path=r"C:\Users\wl020\.gemini\antigravity\brain\acad0bbe-0c13-477a-8601-74b5f99f62f8\verify_game_intro_tall_phone.png")
         intro_page.close()
 
         assert not e2e_errors, f"Unexpected E2E console/page errors: {e2e_errors}"

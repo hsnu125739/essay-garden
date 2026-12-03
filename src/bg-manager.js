@@ -2,7 +2,7 @@
 // 職責：圖層契約、CSS 單次注入、SVG <defs> ID 作用域隔離、StageScope 生命週期回收、Store 單向訂閱
 // 主題實作定義於 bg-themes.js；新增背景可於 catalog.json 宣告或於 bg-themes.js 擴充，無須修改本檔。
 
-import { BG_THEMES, compileDeclarativeTheme } from './bg-themes.js?v=20261203a';
+import { BG_THEMES, compileDeclarativeTheme } from './bg-themes.js?v=20261203b';
 
 const BG_STYLE_ID = 'essay-garden-dynamic-bg-styles';
 const DEFAULT_THEME_ID = 'morning';
