@@ -230,6 +230,259 @@
     .bg-theme-night #garden-bg-selector-bar button:not(.ring-2):hover {
       background: rgba(34, 30, 68, 0.68);
     }
+    /* ==================== 全螢幕花園底部：格紋紙膠帶手帳選單列（6 主題動態配色） ==================== */
+    .garden-washi-nav {
+      --nav-paper-bg: rgba(251, 240, 224, 0.94);
+      --nav-tape-bg: rgba(154, 198, 228, 0.90);
+      --nav-tape-stripe-a: rgba(255, 255, 255, 0.32);
+      --nav-tape-stripe-b: rgba(255, 255, 255, 0.22);
+      --nav-dot-active: #68a6cf;
+      --nav-ink: #5a4636;
+      --nav-ink-sub: #8a7766;
+      --nav-dash: #c4a37d;
+      --nav-grid-line: rgba(176, 148, 114, 0.14);
+      --nav-badge-bg: #f6d9a8;
+      --nav-badge-ink: #7a4a14;
+      --nav-ico-shadow: drop-shadow(0 2px 2px rgba(90, 70, 54, 0.20));
+      --nav-ico-shadow-sel: drop-shadow(0 5px 5px rgba(90, 70, 54, 0.30));
+      position: relative;
+      z-index: 30;
+      flex-shrink: 0;
+      overflow: visible;
+      color: var(--nav-ink);
+      filter: drop-shadow(0 -6px 14px rgba(15, 25, 35, 0.16));
+    }
+    .bg-theme-morning .garden-washi-nav {
+      --nav-paper-bg: rgba(251, 240, 224, 0.94);
+      --nav-tape-bg: rgba(154, 198, 228, 0.90);
+      --nav-dot-active: #68a6cf;
+      --nav-ink: #5a4636;
+      --nav-ink-sub: #8a7766;
+      --nav-dash: #c4a37d;
+      --nav-grid-line: rgba(176, 148, 114, 0.14);
+      --nav-badge-bg: #f6d9a8;
+      --nav-badge-ink: #7a4a14;
+    }
+    .bg-theme-sunset .garden-washi-nav {
+      --nav-paper-bg: rgba(255, 223, 209, 0.85);
+      --nav-tape-bg: rgba(74, 52, 108, 0.90);
+      --nav-dot-active: #5a3e82;
+      --nav-ink: #442834;
+      --nav-ink-sub: #6e4c5a;
+      --nav-dash: rgba(92, 58, 72, 0.56);
+      --nav-grid-line: rgba(92, 58, 72, 0.12);
+      --nav-badge-bg: rgba(74, 52, 108, 0.16);
+      --nav-badge-ink: #3e285c;
+      --nav-ico-shadow: drop-shadow(0 2px 3px rgba(63, 38, 50, 0.24));
+      --nav-ico-shadow-sel: drop-shadow(0 5px 5px rgba(63, 38, 50, 0.34));
+    }
+    .bg-theme-night .garden-washi-nav {
+      --nav-paper-bg: rgba(89, 105, 177, 0.95);
+      --nav-tape-bg: rgba(248, 250, 255, 0.90);
+      --nav-tape-stripe-a: rgba(130, 154, 206, 0.28);
+      --nav-tape-stripe-b: rgba(130, 154, 206, 0.18);
+      --nav-dot-active: #ffffff;
+      --nav-ink: #ffffff;
+      --nav-ink-sub: rgba(238, 242, 255, 0.84);
+      --nav-dash: rgba(232, 238, 255, 0.58);
+      --nav-grid-line: rgba(255, 255, 255, 0.09);
+      --nav-badge-bg: rgba(255, 255, 255, 0.22);
+      --nav-badge-ink: #ffffff;
+      --nav-ico-shadow: drop-shadow(0 2px 5px rgba(14, 18, 46, 0.52));
+      --nav-ico-shadow-sel: drop-shadow(0 5px 7px rgba(14, 18, 46, 0.70));
+    }
+    .bg-theme-rain .garden-washi-nav {
+      --nav-paper-bg: #f5fffb;
+      --nav-tape-bg: rgba(228, 136, 148, 0.86);
+      --nav-dot-active: #d46b79;
+      --nav-ink: #254840;
+      --nav-ink-sub: #5b7870;
+      --nav-dash: rgba(37, 72, 64, 0.50);
+      --nav-grid-line: rgba(102, 162, 148, 0.13);
+      --nav-badge-bg: #fce6e8;
+      --nav-badge-ink: #9c3d49;
+    }
+    .bg-theme-bubbles .garden-washi-nav {
+      --nav-paper-bg: rgba(251, 246, 253, 0.88);
+      --nav-dot-active: #7eb8e2;
+      --nav-ink: #423654;
+      --nav-ink-sub: #76698a;
+      --nav-dash: rgba(94, 118, 168, 0.52);
+      --nav-grid-line: rgba(164, 142, 198, 0.12);
+      --nav-badge-bg: #efe5f8;
+      --nav-badge-ink: #5c3f7c;
+    }
+    .bg-theme-bubbles .garden-washi-nav .tape-1 { --nav-tape-bg: rgba(248, 224, 142, 0.88); }
+    .bg-theme-bubbles .garden-washi-nav .tape-2 { --nav-tape-bg: rgba(164, 218, 178, 0.88); }
+    .bg-theme-bubbles .garden-washi-nav .tape-3 { --nav-tape-bg: rgba(154, 206, 238, 0.88); }
+    .bg-theme-bubbles .garden-washi-nav .tape-4 { --nav-tape-bg: rgba(244, 178, 198, 0.88); }
+    .bg-theme-snow .garden-washi-nav {
+      --nav-paper-bg: rgba(255, 255, 255, 0.92);
+      --nav-tape-bg: rgba(196, 106, 114, 0.86);
+      --nav-dot-active: #b34f58;
+      --nav-ink: #2d3e50;
+      --nav-ink-sub: #627385;
+      --nav-dash: rgba(45, 62, 80, 0.50);
+      --nav-grid-line: rgba(140, 164, 190, 0.14);
+      --nav-badge-bg: #fae6e8;
+      --nav-badge-ink: #8c373f;
+    }
+    .garden-washi-nav .nav-surface {
+      position: absolute;
+      top: -6px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-color: var(--nav-paper-bg);
+      background-image:
+        linear-gradient(var(--nav-grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--nav-grid-line) 1px, transparent 1px);
+      background-size: 14px 14px;
+      backdrop-filter: blur(14px) saturate(1.12);
+      -webkit-backdrop-filter: blur(14px) saturate(1.12);
+      -webkit-mask-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='6' viewBox='0 0 18 6'%3E%3Cpath d='M0 6V3Q4.5 0 9 3T18 3V6Z' fill='%23000'/%3E%3C/svg%3E"),
+        linear-gradient(#000, #000);
+      -webkit-mask-position: 0 0, 0 5px;
+      -webkit-mask-size: 18px 6px, 100% calc(100% - 5px);
+      -webkit-mask-repeat: repeat-x, no-repeat;
+      mask-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='6' viewBox='0 0 18 6'%3E%3Cpath d='M0 6V3Q4.5 0 9 3T18 3V6Z' fill='%23000'/%3E%3C/svg%3E"),
+        linear-gradient(#000, #000);
+      mask-position: 0 0, 0 5px;
+      mask-size: 18px 6px, 100% calc(100% - 5px);
+      mask-repeat: repeat-x, no-repeat;
+      transition: background-color 240ms ease;
+    }
+    .garden-washi-nav .washi-pieces {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+    }
+    .garden-washi-nav .tape-piece {
+      position: absolute;
+      top: -9px;
+      height: 16px;
+      background-color: var(--nav-tape-bg);
+      background-image:
+        repeating-linear-gradient(45deg, var(--nav-tape-stripe-a) 0 5px, transparent 5px 10px),
+        repeating-linear-gradient(-45deg, var(--nav-tape-stripe-b) 0 5px, transparent 5px 10px);
+      filter: drop-shadow(0 2px 3px rgba(15, 20, 30, 0.22));
+      clip-path: polygon(
+        3px 0%, calc(100% - 3px) 0%,
+        100% 17%, calc(100% - 3px) 33%, 100% 50%, calc(100% - 3px) 67%, 100% 83%, calc(100% - 3px) 100%,
+        3px 100%,
+        0% 83%, 3px 67%, 0% 50%, 3px 33%, 0% 17%
+      );
+      transition: background-color 240ms ease;
+    }
+    .garden-washi-nav .tape-1 { left: 4%;  width: 62px; transform: rotate(-4deg); }
+    .garden-washi-nav .tape-2 { left: 28%; width: 58px; transform: rotate(2.8deg); }
+    .garden-washi-nav .tape-3 { left: 53%; width: 60px; transform: rotate(-2.5deg); }
+    .garden-washi-nav .tape-4 { right: 4%; width: 62px; transform: rotate(3.8deg); }
+    .garden-nav-hdr {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin: 0 10px;
+      padding: 10px 4px 6px;
+      border-bottom: 2px dashed var(--nav-dash);
+    }
+    .garden-nav-title {
+      font-family: var(--font-cozy);
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--nav-ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .garden-nav-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 9999px;
+      background: var(--nav-badge-bg);
+      color: var(--nav-badge-ink);
+      flex-shrink: 0;
+    }
+    .garden-nav-badge[data-archived="true"] { opacity: 0.78; }
+    .garden-nav-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--nav-ink-sub);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .garden-nav-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+      padding: 6px 8px 0;
+      align-items: center;
+    }
+    .garden-nav-btn {
+      position: relative;
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 2px;
+      border-radius: 12px;
+      transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .garden-nav-btn:active { transform: scale(0.93); }
+    .garden-nav-ico-wrap {
+      position: relative;
+      width: 48px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .garden-nav-ico {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      filter: var(--nav-ico-shadow);
+      transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-origin: 50% 80%;
+    }
+    .garden-nav-btn:nth-child(odd) .garden-nav-ico { transform: rotate(-3deg); }
+    .garden-nav-btn:nth-child(even) .garden-nav-ico { transform: rotate(3deg); }
+    .garden-nav-btn:hover .garden-nav-ico { transform: rotate(0deg) translateY(-2px); }
+    .garden-nav-btn.is-selected .garden-nav-ico {
+      transform: rotate(0deg) translateY(-4px) scale(1.12);
+      filter: var(--nav-ico-shadow-sel);
+    }
+    .garden-nav-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--nav-dot-active);
+      opacity: 0;
+      transform: scale(0.4);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+    .garden-nav-btn.is-selected .garden-nav-dot {
+      opacity: 1;
+      transform: scale(1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .garden-nav-ico, .garden-nav-dot, .garden-nav-btn { transition: none; }
+    }
     .cozy-pill {
       background: rgba(255, 253, 248, 0.88);
       border: 1.5px solid var(--border-warm);
@@ -324,7 +577,7 @@
       bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #garden-bottom-nav {
-      padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #modal-overlay {
       height: 100%;
@@ -437,27 +690,31 @@
 
           <button id="full-next-month" title="下一個月份花園" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 text-[#1d4237] drop-shadow-[0_2px_6px_rgba(255,255,255,0.95)] hover:scale-110 active:scale-95 disabled:opacity-20 disabled:pointer-events-none transition"></button>
         </div>
-
-        <!-- 懸浮於底部的月份與區域資訊膠囊（style z-index 35 脫離小島上下文，絕不被雨絲與泡泡遮擋） -->
-        <div id="full-floating-info" class="pointer-events-none absolute inset-x-3 bottom-2.5 flex justify-center" style="z-index: 35;">
-          <div class="sky-pill rounded-2xl px-3 py-1.5 text-center space-y-0.5 w-auto max-w-full">
-            <div class="flex items-center justify-center gap-1.5 min-h-[22px]">
-              <span id="full-region-month-title" class="text-sm font-extrabold text-[#1d4237] text-center">2026-11 ・ 春櫻花圃</span>
-              <span id="full-region-badge" class="text-xs px-2 py-0.5 rounded-full font-semibold bg-[#2b5e4e] text-[#fffdf8] shrink-0">經營中</span>
-            </div>
-            <div id="full-region-subinfo" class="text-xs text-[#5c5046] font-medium flex items-center justify-center gap-1.5 whitespace-nowrap"></div>
-            <div id="full-region-tip" class="text-[10.5px] text-[#628b78]/85">點選空位種植或佈置・雙指縮放查看</div>
-          </div>
-        </div>
       </div>
 
-      <!-- 底部 5 大功能導覽列（z-30 確保高於前景動態層，絕不被雨絲與泡泡遮擋） -->
-      <nav class="relative z-30 px-3 py-2.5 bg-[#fffdf8]/95 backdrop-blur border-t border-[#e5dec9] grid grid-cols-5 gap-1.5 text-xs font-bold text-[#382e26]" id="garden-bottom-nav">
-        <button data-open-modal="shop" class="py-1.5 rounded-2xl hover:bg-[#f6f0e4] flex flex-col items-center gap-1 transition" id="nav-btn-shop"></button>
-        <button data-open-modal="bag" class="py-1.5 rounded-2xl hover:bg-[#f6f0e4] flex flex-col items-center gap-1 transition" id="nav-btn-bag"></button>
-        <button data-open-modal="dex" class="py-1.5 rounded-2xl hover:bg-[#f6f0e4] flex flex-col items-center gap-1 transition" id="nav-btn-dex"></button>
-        <button data-open-modal="album" class="py-1.5 rounded-2xl hover:bg-[#f6f0e4] flex flex-col items-center gap-1 transition" id="nav-btn-album"></button>
-        <button data-open-modal="group" class="py-1.5 rounded-2xl hover:bg-[#f6f0e4] flex flex-col items-center gap-1 transition" id="nav-btn-group"></button>
+      <!-- 底部 5 大功能手帳便條導覽列（整合月份資訊＋4 條短格紋膠帶＋純繪畫圖標，z-30 高於前景動態層） -->
+      <nav class="garden-washi-nav" id="garden-bottom-nav" aria-label="花園功能選單">
+        <div class="nav-surface" aria-hidden="true"></div>
+        <div class="washi-pieces" aria-hidden="true">
+          <span class="tape-piece tape-1"></span>
+          <span class="tape-piece tape-2"></span>
+          <span class="tape-piece tape-3"></span>
+          <span class="tape-piece tape-4"></span>
+        </div>
+        <div class="garden-nav-hdr">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="full-region-month-title" class="garden-nav-title">2026-11 ・ 春櫻花圃</span>
+            <span id="full-region-badge" class="garden-nav-badge" data-archived="false">經營中</span>
+          </div>
+          <div id="full-region-subinfo" class="garden-nav-sub"></div>
+        </div>
+        <div class="garden-nav-grid">
+          <button type="button" data-open-modal="shop" class="garden-nav-btn" id="nav-btn-shop" aria-label="商店／擴地" title="商店／擴地"></button>
+          <button type="button" data-open-modal="bag" class="garden-nav-btn" id="nav-btn-bag" aria-label="背包" title="背包"></button>
+          <button type="button" data-open-modal="dex" class="garden-nav-btn" id="nav-btn-dex" aria-label="圖鑑" title="圖鑑"></button>
+          <button type="button" data-open-modal="album" class="garden-nav-btn" id="nav-btn-album" aria-label="相簿" title="相簿"></button>
+          <button type="button" data-open-modal="group" class="garden-nav-btn" id="nav-btn-group" aria-label="團體" title="團體"></button>
+        </div>
       </nav>
     </main>
 
@@ -508,6 +765,6 @@
     </script>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261203c"></script>
+  <script type="module" src="./src/app.js?v=20261204a"></script>
 </body>
 </html>

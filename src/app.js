@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261203c';
-import { DEMO_ESSAY_ID } from './store.js?v=20261203c';
-import { createGardenStore } from './cloud-store.js?v=20261203c';
-import { bgManager } from './bg-manager.js?v=20261203c';
+} from './engine.js?v=20261204a';
+import { DEMO_ESSAY_ID } from './store.js?v=20261204a';
+import { createGardenStore } from './cloud-store.js?v=20261204a';
+import { bgManager } from './bg-manager.js?v=20261204a';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261203c';
-import { createReactionTray } from './reaction-tray.js?v=20261203c';
-import { createIntroScreen } from './intro-screen.js?v=20261203c';
+} from './island-stage.js?v=20261204a';
+import { createReactionTray } from './reaction-tray.js?v=20261204a';
+import { createIntroScreen } from './intro-screen.js?v=20261204a';
 
-const ASSET_VER = '20261203c';
+const ASSET_VER = '20261204a';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -483,11 +483,21 @@ function initStaticIcons() {
   document.getElementById('full-prev-month').innerHTML = icon('chevLeft', 'w-8 h-8');
   document.getElementById('full-next-month').innerHTML = icon('chevRight', 'w-8 h-8');
 
-  document.getElementById('nav-btn-shop').innerHTML = `${icon('shop', 'w-5 h-5 text-[#c87119]')}<span>商店/擴地</span>`;
-  document.getElementById('nav-btn-bag').innerHTML = `<span class="relative inline-flex items-center justify-center">${icon('pouch', 'w-5 h-5 text-[#2b5e4e]')}<span id="nav-bag-badge" class="hidden absolute -top-1 -right-2 min-w-[14px] h-[14px] px-[3px] rounded-full text-[9px] font-normal leading-[14px] text-center text-[#fffdf8] shadow-sm"></span></span><span>背包</span>`;
-  document.getElementById('nav-btn-dex').innerHTML = `${icon('book', 'w-5 h-5 text-[#2b5e4e]')}<span>圖鑑</span>`;
-  document.getElementById('nav-btn-album').innerHTML = `${icon('album', 'w-5 h-5 text-[#2b5e4e]')}<span>相簿</span>`;
-  document.getElementById('nav-btn-group').innerHTML = `${icon('users', 'w-5 h-5 text-[#2b5e4e]')}<span>團體</span>`;
+  const navItems = [
+    ['shop', '商店／擴地'],
+    ['bag', '背包'],
+    ['dex', '圖鑑'],
+    ['album', '相簿'],
+    ['group', '團體']
+  ];
+  navItems.forEach(([key, label]) => {
+    const el = document.getElementById(`nav-btn-${key}`);
+    if (!el) return;
+    const badgeHtml = key === 'bag'
+      ? '<span id="nav-bag-badge" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold leading-[16px] text-center text-[#fffdf8] shadow-sm"></span>'
+      : '';
+    el.innerHTML = `<span class="garden-nav-ico-wrap"><img src="./assets/nav/journal/${key}.webp?v=${ASSET_VER}" alt="${label}" decoding="async" class="garden-nav-ico"/>${badgeHtml}</span><span class="garden-nav-dot" aria-hidden="true"></span>`;
+  });
 }
 
 function formatEssayTime(ts) {
@@ -906,16 +916,13 @@ function renderScreen() {
     const fullBadgeEl = document.getElementById('full-region-badge');
     if (fullBadgeEl) {
       fullBadgeEl.textContent = statusBadge;
-      fullBadgeEl.className = `text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${isArchived ? 'bg-[#2b5e4e]/15 text-[#1d4237]' : 'bg-[#2b5e4e] text-[#fffdf8]'}`;
+      fullBadgeEl.dataset.archived = isArchived ? 'true' : 'false';
     }
-    const fullTipEl = document.getElementById('full-region-tip');
-    if (fullTipEl) {
-      fullTipEl.classList.toggle('hidden', isArchived);
+    const fullSubinfoEl = document.getElementById('full-region-subinfo');
+    if (fullSubinfoEl) {
+      fullSubinfoEl.textContent = `${evalData.region.size}×${evalData.region.size} 格`;
+      fullSubinfoEl.title = `已長成 ${grownCount} 株 / 成長中 ${growingCount} 株`;
     }
-    document.getElementById('full-region-subinfo').innerHTML = `
-      <span class="shrink-0 whitespace-nowrap">${evalData.region.size}×${evalData.region.size} 格</span>
-      <span class="text-[#a89f91] shrink-0">・</span>
-      <span class="shrink-0 whitespace-nowrap">已長成 ${grownCount} 株 / 成長中 ${growingCount} 株</span>`;
 
     const placeBar = document.getElementById('placing-banner');
     if (ui.placingMode) {
@@ -1171,6 +1178,10 @@ function bindDetailFlipBtn(btnEl, { gardenId, regionId, kind, item, box }) {
 // 4. 彈窗（Modal）渲染器
 // ============================================================================
 function renderModal() {
+  document.querySelectorAll('#garden-bottom-nav [data-open-modal]').forEach(btn => {
+    btn.classList.toggle('is-selected', btn.dataset.openModal === ui.activeModal);
+  });
+
   const overlay = document.getElementById('modal-overlay');
   const box = document.getElementById('modal-box');
   if (!ui.activeModal) {
