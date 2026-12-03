@@ -334,6 +334,16 @@
       padding-top: max(12px, env(safe-area-inset-top, 0px));
       padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
     }
+    #intro-overlay.intro-preload {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: radial-gradient(circle at 50% 42%, #fffdf8 0%, #f8f1e3 58%, #ede2cd 100%);
+    }
+    #app-container[data-intro-drawing="true"] .island-float,
+    #app-container[data-intro-drawing="true"] .card-float {
+      animation-play-state: paused;
+    }
   </style>
 </head>
 <body class="h-full h-screen h-[100dvh] antialiased select-none flex justify-center overflow-hidden">
@@ -467,8 +477,11 @@
     <div id="modal-overlay" class="hidden fixed inset-0 z-40 bg-[#1d4237]/45 backdrop-blur-sm flex items-center justify-center p-3">
       <div id="modal-box" class="w-full max-w-md cozy-card rounded-3xl p-4 shadow-2xl"></div>
     </div>
+
+    <!-- 進場過場畫布容器 -->
+    <div id="intro-overlay" class="intro-preload" aria-hidden="true"></div>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261202g"></script>
+  <script type="module" src="./src/app.js?v=20261203a"></script>
 </body>
 </html>

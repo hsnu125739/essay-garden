@@ -10,7 +10,7 @@ import {
   canPlaceStoredPlant,
   canStoreDecor,
   getDecorAvailability
-} from './engine.js?v=20261202g';
+} from './engine.js?v=20261203a';
 import {
   GardenStateBase,
   GardenStore,
@@ -22,8 +22,8 @@ import {
   writeActiveBgTheme,
   readActiveBgTheme,
   clearUserPrefs
-} from './store.js?v=20261202g';
-import { CloudClient, SESSION_STORAGE_KEY, generateClientMutationId } from './cloud-client.js?v=20261202g';
+} from './store.js?v=20261203a';
+import { CloudClient, SESSION_STORAGE_KEY, generateClientMutationId } from './cloud-client.js?v=20261203a';
 
 export { USER_PREFS_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
@@ -98,6 +98,10 @@ export class CloudGardenStore extends GardenStateBase {
 
   isAuthenticated() {
     return this.client.hasSession();
+  }
+
+  hasLocalData() {
+    return Boolean(this.hasHydratedCache);
   }
 
   hasMoreEssayHistory() {

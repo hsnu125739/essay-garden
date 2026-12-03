@@ -15,18 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261202g';
-import { DEMO_ESSAY_ID } from './store.js?v=20261202g';
-import { createGardenStore } from './cloud-store.js?v=20261202g';
-import { bgManager } from './bg-manager.js?v=20261202g';
+} from './engine.js?v=20261203a';
+import { DEMO_ESSAY_ID } from './store.js?v=20261203a';
+import { createGardenStore } from './cloud-store.js?v=20261203a';
+import { bgManager } from './bg-manager.js?v=20261203a';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261202g';
-import { createReactionTray } from './reaction-tray.js?v=20261202g';
+} from './island-stage.js?v=20261203a';
+import { createReactionTray } from './reaction-tray.js?v=20261203a';
+import { createIntroScreen } from './intro-screen.js?v=20261203a';
 
-const ASSET_VER = '20261202g';
+const ASSET_VER = '20261203a';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -3015,8 +3016,45 @@ function escapeHtml(str) {
 // ============================================================================
 // 5. 啟動初始化
 // ============================================================================
+function resolveIntroMeta(activeStore, cat) {
+  const fallbackMonth = activeStore.currentDayKey().slice(0, 7);
+  if (!activeStore.isAuthenticated()) {
+    const fbName = cat.themes?.flowerbed?.name || '春櫻花圃';
+    return {
+      island: 'flowerbed',
+      sky: 'morning',
+      issueLabel: `${fallbackMonth.replace('-', '.')} ・ ${fbName}`
+    };
+  }
+  const g = activeStore.currentGarden();
+  const reg = g?.regions?.[g?.activeRegionId];
+  const island = reg?.theme || 'flowerbed';
+  const month = reg?.month || fallbackMonth;
+  const themeName = cat.themes?.[island]?.name || '';
+  const sky = activeStore.getActiveBgTheme() || 'morning';
+  return {
+    island,
+    sky,
+    issueLabel: themeName ? `${month.replace('-', '.')} ・ ${themeName}` : month.replace('-', '.')
+  };
+}
+
+function waitIslandImageLoaded(theme, size) {
+  if (typeof Image === 'undefined') return Promise.resolve();
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+    img.src = `./assets/islands/${theme}_${size}x${size}.webp?v=${ASSET_VER}`;
+    if (img.complete) resolve();
+  });
+}
+
 async function boot() {
   initStaticIcons();
+  const introScreen = createIntroScreen({ overlayEl: document.getElementById('intro-overlay') });
+  let pendingAuthAfterIntro = false;
+
   const [cfgRes, catRes, cloudCfg] = await Promise.all([
     fetch(`./config/game-config.json?v=${ASSET_VER}`),
     fetch(`./config/catalog.json?v=${ASSET_VER}`),
@@ -3026,17 +3064,34 @@ async function boot() {
   catalog = await catRes.json();
   initCatalogLookups(catalog);
 
+  const openAuthWhenReady = () => {
+    if (introScreen.isActive()) {
+      pendingAuthAfterIntro = true;
+      return;
+    }
+    ui.activeModal = 'auth';
+    renderApp();
+  };
+
   store = createGardenStore(config, catalog, {
     cloudConfig: cloudCfg,
     onAuthInvalid: () => {
-      ui.activeModal = 'auth';
-      renderApp();
+      openAuthWhenReady();
       showToast('登入憑證已失效，請重新輸入帳號密碼');
     }
   });
-  if (!store.isAuthenticated()) {
-    ui.activeModal = 'auth';
-  }
+
+  window.__introScreen = introScreen;
+  introScreen.start({
+    ...resolveIntroMeta(store, catalog),
+    onComplete: () => {
+      if (pendingAuthAfterIntro || !store.isAuthenticated()) {
+        pendingAuthAfterIntro = false;
+        ui.activeModal = 'auth';
+        renderModal();
+      }
+    }
+  });
 
   islandStage = createIslandStage({
     config,
@@ -3300,20 +3355,36 @@ async function boot() {
   if (!caps.hasAccountAuth) syncMonthTransition();
   renderApp();
 
-  // 背景同步最新狀態（雲端 Stale-While-Revalidate；本機立即可用）
+  const markIntroReady = async () => {
+    const g = store.isAuthenticated() ? store.currentGarden() : null;
+    const reg = g?.regions?.[g?.activeRegionId];
+    const theme = reg?.theme || 'flowerbed';
+    const size = reg?.size || config.regionSize?.personal || 5;
+    await waitIslandImageLoaded(theme, size);
+    introScreen.setReady();
+  };
+
+  // 背景同步最新狀態（雲端有快取走 Stale-While-Revalidate 秒開；無快取則等資料載完再撥雲）
   if (store.isAuthenticated()) {
-    store.initSession()
+    const syncPromise = store.initSession()
       .then((session) => {
         if (session?.synced) refreshAfterBackgroundSync();
       })
       .catch((err) => {
         if (err?.code === 'AUTH_INVALID') {
-          ui.activeModal = 'auth';
-          renderApp();
+          openAuthWhenReady();
         } else {
           showToast(err?.message || '目前為離線模式，顯示本機快取資料');
         }
       });
+
+    if (store.hasLocalData()) {
+      markIntroReady();
+    } else {
+      syncPromise.finally(() => markIntroReady());
+    }
+  } else {
+    markIntroReady();
   }
 }
 

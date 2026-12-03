@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261202g"
+ASSET_VER = "20261203a"
 
 
 def load_text(name):
@@ -28,6 +28,7 @@ cloud_store_js = load_text(os.path.join("src", "cloud-store.js"))
 engine_js = load_text(os.path.join("src", "engine.js"))
 bg_manager_js = load_text(os.path.join("src", "bg-manager.js"))
 bg_themes_js = load_text(os.path.join("src", "bg-themes.js"))
+intro_screen_js = load_text(os.path.join("src", "intro-screen.js"))
 gas_code_gs = load_text(os.path.join("gas", "Code.gs"))
 index_html = load_text("index.html")
 
@@ -53,8 +54,10 @@ assert "|| 100" not in engine_js and "200 /" not in engine_js, "engine.js must u
 # 版本號一致性檢查
 assert f"./src/app.js?v={ASSET_VER}" in index_html, f"index.html must reference ./src/app.js?v={ASSET_VER}"
 assert f"const ASSET_VER = '{ASSET_VER}';" in app_js, f"app.js ASSET_VER must be {ASSET_VER}"
-for mod in ("engine.js", "store.js", "cloud-store.js", "bg-manager.js", "island-stage.js", "reaction-tray.js"):
+for mod in ("engine.js", "store.js", "cloud-store.js", "bg-manager.js", "island-stage.js", "reaction-tray.js", "intro-screen.js"):
     assert f"./{mod}?v={ASSET_VER}" in app_js, f"app.js must import {mod}?v={ASSET_VER}"
+assert 'id="intro-overlay"' in index_html, "index.html must define #intro-overlay"
+assert "hasLocalData()" in store_js and "hasLocalData()" in cloud_store_js, "Store classes must expose hasLocalData() seam"
 assert "cloud-client.js" not in app_js, "app.js must not import cloud-client.js directly"
 assert f"./engine.js?v={ASSET_VER}" in island_stage_js, f"island-stage.js must import engine.js?v={ASSET_VER}"
 assert f"./engine.js?v={ASSET_VER}" in store_js, f"store.js import must use ?v={ASSET_VER}"
@@ -109,9 +112,9 @@ assert isinstance(presets, dict) and len(presets) > 0, "game-config.json must de
 for legacy_field in ["cliffColors", "sizeClass", "archetype", "colors", "kind", "critter", "bgClass"]:
     assert f'"{legacy_field}"' not in json.dumps(cat, ensure_ascii=False), f"Legacy SVG field in catalog.json: {legacy_field}"
 for bad_tw in ["blur-xs", "shadow-xs", "backdrop-blur-xs"]:
-    assert bad_tw not in index_html and bad_tw not in app_js and bad_tw not in island_stage_js and bad_tw not in reaction_tray_js, f"Invalid Tailwind v4 class: {bad_tw}"
+    assert bad_tw not in index_html and bad_tw not in app_js and bad_tw not in island_stage_js and bad_tw not in reaction_tray_js and bad_tw not in intro_screen_js, f"Invalid Tailwind v4 class: {bad_tw}"
 for sym in ["🗳", "🥀", "⏳", "⚡", "🌿", "🦊"]:
-    assert sym not in store_js and sym not in app_js and sym not in island_stage_js and sym not in reaction_tray_js, f"Unexpected system emoji in code: {sym}"
+    assert sym not in store_js and sym not in app_js and sym not in island_stage_js and sym not in reaction_tray_js and sym not in intro_screen_js, f"Unexpected system emoji in code: {sym}"
 for dead_fn in ["getAlbumRegions", "needsInitialTheme", "photoURL"]:
     assert dead_fn not in store_js, f"Dead code remains in store.js: {dead_fn}"
 
@@ -909,6 +912,139 @@ const zeroDef = clampIslandPanMetrics({
   viewBox: { x: -300, y: -290, width: 600, height: 580 }, panX: 12, panY: -8
 });
 assert.deepEqual(zeroDef, { x: 12, y: -8 });
+
+// 無 DOM 環境匯入 intro-screen.js 驗證 createIntroCycle 狀態機契約
+const { createIntroCycle } = await import('./src/intro-screen.js');
+function makeFakeTimers() {
+  let now = 0;
+  let seq = 1;
+  const tasks = new Map();
+  return {
+    now: () => now,
+    timers: {
+      setTimeout: (fn, ms) => {
+        const id = seq++;
+        tasks.set(id, { at: now + ms, fn });
+        return id;
+      },
+      clearTimeout: (id) => { tasks.delete(id); }
+    },
+    advance(ms) {
+      const target = now + ms;
+      while (true) {
+        let nextId = null;
+        let nextAt = Infinity;
+        for (const [id, t] of tasks.entries()) {
+          if (t.at <= target && t.at < nextAt) {
+            nextAt = t.at;
+            nextId = id;
+          }
+        }
+        if (nextId === null) break;
+        const entry = tasks.get(nextId);
+        tasks.delete(nextId);
+        now = entry.at;
+        entry.fn();
+      }
+      now = target;
+    }
+  };
+}
+
+// Case 1: 正常快速就緒（2500ms 撥雲、+1520ms 完成、redrawCount === 0）
+{
+  const ft = makeFakeTimers();
+  let redraws = 0, partings = 0, completes = 0;
+  const c = createIntroCycle({
+    timers: ft.timers,
+    onRedraw: () => { redraws++; },
+    onPartingStart: () => { partings++; },
+    onComplete: () => { completes++; }
+  });
+  c.start();
+  c.setReady();
+  ft.advance(2499);
+  assert.equal(c.getState().phase, 'drawing');
+  ft.advance(1);
+  assert.equal(c.getState().phase, 'parting');
+  assert.equal(partings, 1);
+  ft.advance(1519);
+  assert.equal(completes, 0);
+  ft.advance(1);
+  assert.equal(c.getState().phase, 'done');
+  assert.equal(completes, 1);
+  assert.equal(redraws, 0);
+  assert.equal(c.getState().redrawCount, 0);
+}
+
+// Case 2: 慢網重繪與不中途打斷當前繪製輪次
+{
+  const ft = makeFakeTimers();
+  let redraws = 0, partings = 0, completes = 0;
+  const c = createIntroCycle({
+    timers: ft.timers,
+    onRedraw: () => { redraws++; },
+    onPartingStart: () => { partings++; },
+    onComplete: () => { completes++; }
+  });
+  c.start();
+  ft.advance(2500);
+  assert.equal(redraws, 1);
+  assert.equal(c.getState().redrawCount, 1);
+  assert.equal(c.getState().phase, 'drawing');
+  ft.advance(1100); // t=3600ms
+  c.setReady();
+  assert.equal(c.getState().phase, 'drawing');
+  assert.equal(partings, 0);
+  ft.advance(1399); // t=4999ms
+  assert.equal(c.getState().phase, 'drawing');
+  ft.advance(1);    // t=5000ms
+  assert.equal(c.getState().phase, 'parting');
+  assert.equal(partings, 1);
+  ft.advance(1520); // t=6520ms
+  assert.equal(c.getState().phase, 'done');
+  assert.equal(completes, 1);
+}
+
+// Case 3: 未就緒 skip() 無效；就緒後 skip() 立即撥雲
+{
+  const ft = makeFakeTimers();
+  let partings = 0, completes = 0;
+  const c = createIntroCycle({
+    timers: ft.timers,
+    onPartingStart: () => { partings++; },
+    onComplete: () => { completes++; }
+  });
+  c.start();
+  c.skip();
+  assert.equal(c.getState().phase, 'drawing');
+  assert.equal(partings, 0);
+  c.setReady();
+  c.skip();
+  assert.equal(c.getState().phase, 'parting');
+  assert.equal(partings, 1);
+  ft.advance(1520);
+  assert.equal(c.getState().phase, 'done');
+  assert.equal(completes, 1);
+}
+
+// Case 4: reduced motion (180ms + 220ms)
+{
+  const ft = makeFakeTimers();
+  let completes = 0;
+  const c = createIntroCycle({
+    isReducedMotion: true,
+    timers: ft.timers,
+    onComplete: () => { completes++; }
+  });
+  c.start();
+  c.setReady();
+  ft.advance(180);
+  assert.equal(c.getState().phase, 'parting');
+  ft.advance(220);
+  assert.equal(c.getState().phase, 'done');
+  assert.equal(completes, 1);
+}
 """,
             text=True,
             encoding="utf-8",
@@ -928,6 +1064,12 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
         e2e_page.on("pageerror", lambda err: e2e_errors.append(str(err)))
         e2e_page.on("console", lambda msg: e2e_errors.append(msg.text) if msg.type == "error" else None)
         e2e_page.on("requestfailed", lambda req: e2e_failed_reqs.append(req.url))
+
+        def skip_intro(page):
+            page.wait_for_function("() => window.__introScreen && window.__introScreen.getState().isReady === true", timeout=5000)
+            if page.locator("#intro-overlay").is_visible():
+                page.click("#intro-overlay")
+            page.wait_for_function("() => { const el = document.getElementById('intro-overlay'); return !el || el.classList.contains('is-parting') || el.classList.contains('is-hidden'); }", timeout=5000)
 
         # 用同源真實 engine.js 與 config 先計算 todayKey 並構造含非 Perfect 成熟與進度跳級的測試狀態
         e2e_page.goto(f"{base_url}/index.html", wait_until="networkidle")
@@ -982,6 +1124,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
         }""", ASSET_VER)
 
         e2e_page.reload(wait_until="networkidle")
+        skip_intro(e2e_page)
         e2e_page.click("#btn-enter-fullscreen-garden")
         e2e_page.wait_for_selector("#full-island-svg .island-pan-layer")
 
@@ -1197,6 +1340,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="networkidle")
+        skip_intro(e2e_page)
         e2e_page.click("#btn-write-composer")
         e2e_page.wait_for_selector("#btn-editor-makeup", state="visible", timeout=2000)
         e2e_page.click("#btn-editor-makeup")
@@ -1209,6 +1353,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="networkidle")
+        skip_intro(e2e_page)
         e2e_page.click("#btn-write-composer")
         e2e_page.click("#btn-editor-makeup")
         assert "補寫昨日隨筆" in e2e_page.locator("#modal-box").inner_text()
@@ -1244,6 +1389,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="networkidle")
+        skip_intro(e2e_page)
         e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.webp"]', timeout=3000)
         ov9_check = e2e_page.evaluate("""async () => {
           const imgs = [...document.querySelectorAll('#home-island-svg image')];
@@ -1274,6 +1420,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="networkidle")
+        skip_intro(e2e_page)
         e2e_page.wait_for_selector('#home-island-svg [data-island-overlay="oasis_fountain.webp"]', timeout=3000)
         ov8_check = e2e_page.evaluate("""async () => {
           const ovImgs = [...document.querySelectorAll('#home-island-svg [data-island-overlay]')];
@@ -1319,6 +1466,7 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
           localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
         }""")
         e2e_page.reload(wait_until="domcontentloaded")
+        skip_intro(e2e_page)
         e2e_page.wait_for_selector("#btn-enter-fullscreen-garden", state="visible", timeout=5000)
         e2e_page.click("#btn-enter-fullscreen-garden")
         e2e_page.wait_for_selector('[data-switch-bg="snow"]', state="attached", timeout=3000)
@@ -1357,6 +1505,95 @@ assert.deepEqual(zeroDef, { x: 12, y: -8 });
         e2e_page.click("#btn-group-welcome-info")
         e2e_page.wait_for_selector("#btn-leave-group", state="visible", timeout=2000)
         e2e_page.click("#modal-close")
+
+        # 驗證遊戲進場過場整合：forest + night 顯示、慢網延遲重繪、點擊略過與手機/桌面版畫面截圖
+        intro_page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True)
+        intro_page.on("pageerror", lambda err: e2e_errors.append(str(err)))
+        intro_page.on("console", lambda msg: e2e_errors.append(msg.text) if msg.type == "error" else None)
+        intro_page.on("requestfailed", lambda req: e2e_failed_reqs.append(req.url))
+        intro_page.add_init_script("""(() => {
+          if (localStorage.getItem('__test_delay_island_webp') !== '1') return;
+          const OrigImage = window.Image;
+          window.Image = function(...args) {
+            const img = new OrigImage(...args);
+            const origOnloadDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'onload') || null;
+            let userOnload = null;
+            let srcVal = '';
+            Object.defineProperty(img, 'onload', {
+              configurable: true,
+              get: () => userOnload,
+              set: (fn) => { userOnload = fn; }
+            });
+            Object.defineProperty(img, 'src', {
+              configurable: true,
+              get: () => srcVal,
+              set: (v) => {
+                srcVal = String(v);
+                if (srcVal.includes('forest_5x5.webp')) {
+                  img.addEventListener('load', () => {
+                    setTimeout(() => { if (typeof userOnload === 'function') userOnload(); }, 3200);
+                  }, { once: true });
+                }
+                const srcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+                srcDesc.set.call(img, v);
+              }
+            });
+            return img;
+          };
+        })();""")
+
+        intro_page.goto(f"{base_url}/index.html", wait_until="networkidle")
+        intro_page.evaluate("""() => {
+          window.__store.saveState();
+          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
+          const uid = raw.currentUserId;
+          const u = raw.users[uid];
+          const g = raw.gardens[u.activeGardenId];
+          g.regions[g.activeRegionId].theme = 'forest';
+          g.regions[g.activeRegionId].size = 5;
+          u.unlockedBgThemes = ['morning', 'night'];
+          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
+          localStorage.setItem('essay_garden_user_prefs_v1', JSON.stringify({
+            [uid]: { activeBgTheme: 'night', updatedAt: Date.now() }
+          }));
+          localStorage.setItem('__test_delay_island_webp', '1');
+        }""")
+
+        intro_page.reload(wait_until="domcontentloaded")
+        intro_page.wait_for_selector("#intro-overlay[data-island='forest']", timeout=3000)
+        intro_meta = intro_page.evaluate("""() => ({
+          island: document.getElementById('intro-overlay').dataset.island,
+          sky: document.getElementById('intro-overlay').dataset.sky,
+          label: document.getElementById('intro-issue-label').textContent.trim()
+        })""")
+        assert intro_meta["island"] == "forest" and intro_meta["sky"] == "night" and "迷霧森林" in intro_meta["label"], f"Unexpected intro meta: {intro_meta}"
+
+        intro_page.wait_for_timeout(1500)
+        intro_page.screenshot(path=r"C:\Users\wl020\.gemini\antigravity\brain\acad0bbe-0c13-477a-8601-74b5f99f62f8\verify_game_intro_mobile.png")
+
+        intro_page.wait_for_timeout(1150)  # t ~ 2650ms (round 2 redraw started while 3.2s delay pending)
+        intro_redraw = intro_page.evaluate("""() => ({
+          st: window.__introScreen.getState(),
+          wave3Opacity: getComputedStyle(document.querySelector('#intro-overlay [data-illo="forest"] .intro-t-wave-3')).opacity
+        })""")
+        assert intro_redraw["st"]["redrawCount"] == 1 and intro_redraw["st"]["phase"] == "drawing", f"Expected redrawCount=1 in drawing phase: {intro_redraw}"
+        assert intro_redraw["wave3Opacity"] == "0", f"Expected wave3 reset to opacity 0 on redraw: {intro_redraw}"
+
+        intro_page.wait_for_function("() => window.__introScreen.getState().phase === 'done'", timeout=7000)
+        assert intro_page.locator("#intro-overlay").is_hidden()
+
+        # 桌面版過場截圖與點擊略過驗證
+        intro_page.evaluate("() => localStorage.removeItem('__test_delay_island_webp')")
+        intro_page.set_viewport_size({"width": 1280, "height": 800})
+        intro_page.reload(wait_until="domcontentloaded")
+        intro_page.wait_for_selector("#intro-overlay[data-island='forest']", timeout=3000)
+        intro_page.wait_for_timeout(1500)
+        intro_page.screenshot(path=r"C:\Users\wl020\.gemini\antigravity\brain\acad0bbe-0c13-477a-8601-74b5f99f62f8\verify_game_intro_desktop.png")
+        intro_page.wait_for_function("() => window.__introScreen.getState().isReady === true", timeout=3000)
+        intro_page.click("#intro-overlay")
+        intro_page.wait_for_function("() => window.__introScreen.getState().phase === 'done'", timeout=3000)
+        assert intro_page.locator("#intro-overlay").is_hidden()
+        intro_page.close()
 
         assert not e2e_errors, f"Unexpected E2E console/page errors: {e2e_errors}"
         assert not e2e_failed_reqs, f"Failed network requests: {e2e_failed_reqs}"
