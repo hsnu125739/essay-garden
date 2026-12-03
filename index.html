@@ -340,6 +340,11 @@
       z-index: 60;
       background: radial-gradient(circle at 50% 42%, #fffdf8 0%, #f8f1e3 58%, #ede2cd 100%);
     }
+    #intro-overlay.intro-preload[data-sky="sunset"] { background: radial-gradient(circle at 50% 42%, #fff8f0 0%, #f8e5d7 58%, #eecac0 100%); }
+    #intro-overlay.intro-preload[data-sky="night"] { background: radial-gradient(circle at 50% 42%, #1c2947 0%, #131c34 58%, #0b1122 100%); }
+    #intro-overlay.intro-preload[data-sky="rain"] { background: radial-gradient(circle at 50% 42%, #f9fefb 0%, #e7f6ef 58%, #d4ece2 100%); }
+    #intro-overlay.intro-preload[data-sky="bubbles"] { background: radial-gradient(circle at 50% 42%, #fdfafe 0%, #f1ebf8 58%, #e3ddf2 100%); }
+    #intro-overlay.intro-preload[data-sky="snow"] { background: radial-gradient(circle at 50% 42%, #fcfdff 0%, #eef4fa 58%, #dde7f2 100%); }
     #app-container[data-intro-drawing="true"] .island-float,
     #app-container[data-intro-drawing="true"] .card-float {
       animation-play-state: paused;
@@ -480,8 +485,29 @@
 
     <!-- 進場過場畫布容器 -->
     <div id="intro-overlay" class="intro-preload" aria-hidden="true"></div>
+    <script>
+      (function () {
+        try {
+          var el = document.getElementById('intro-overlay');
+          if (!el) return;
+          var sky = localStorage.getItem('essay_garden_intro_sky_v1') || '';
+          if (!sky) {
+            var prefs = JSON.parse(localStorage.getItem('essay_garden_user_prefs_v1') || '{}');
+            var latestTs = -1;
+            for (var uid in prefs) {
+              var ent = prefs[uid];
+              if (ent && ent.activeBgTheme && Number(ent.updatedAt || 0) >= latestTs) {
+                latestTs = Number(ent.updatedAt || 0);
+                sky = ent.activeBgTheme;
+              }
+            }
+          }
+          if (sky) el.dataset.sky = sky;
+        } catch (_) {}
+      })();
+    </script>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261203b"></script>
+  <script type="module" src="./src/app.js?v=20261203c"></script>
 </body>
 </html>

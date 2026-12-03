@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261203b"
+ASSET_VER = "20261203c"
 
 
 def load_text(name):
@@ -1540,6 +1540,15 @@ function makeFakeTimers() {
         intro_page.on("console", lambda msg: e2e_errors.append(msg.text) if msg.type == "error" else None)
         intro_page.on("requestfailed", lambda req: e2e_failed_reqs.append(req.url))
         intro_page.add_init_script("""(() => {
+          document.addEventListener('DOMContentLoaded', () => {
+            const el = document.getElementById('intro-overlay');
+            window.__preloadSnap = el ? {
+              sky: el.dataset.sky || '',
+              hasPreload: el.classList.contains('intro-preload'),
+              bg: getComputedStyle(el).backgroundImage,
+              introStarted: Boolean(window.__introScreen)
+            } : null;
+          });
           if (localStorage.getItem('__test_delay_island_webp') !== '1') return;
           const OrigImage = window.Image;
           window.Image = function(...args) {
@@ -1572,23 +1581,24 @@ function makeFakeTimers() {
 
         intro_page.goto(f"{base_url}/index.html", wait_until="networkidle")
         intro_page.evaluate("""() => {
+          const uObj = window.__store.currentUser();
+          if (!uObj.unlockedBgThemes.includes('night')) uObj.unlockedBgThemes.push('night');
+          window.__store.setBgTheme('night');
+          const gObj = window.__store.currentGarden();
+          gObj.regions[gObj.activeRegionId].theme = 'forest';
+          gObj.regions[gObj.activeRegionId].size = 5;
           window.__store.saveState();
-          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
-          const uid = raw.currentUserId;
-          const u = raw.users[uid];
-          const g = raw.gardens[u.activeGardenId];
-          g.regions[g.activeRegionId].theme = 'forest';
-          g.regions[g.activeRegionId].size = 5;
-          u.unlockedBgThemes = ['morning', 'night'];
-          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
-          localStorage.setItem('essay_garden_user_prefs_v1', JSON.stringify({
-            [uid]: { activeBgTheme: 'night', updatedAt: Date.now() }
-          }));
           localStorage.setItem('__test_delay_island_webp', '1');
         }""")
+        assert intro_page.evaluate("() => localStorage.getItem('essay_garden_intro_sky_v1')") == "night", "setBgTheme must update essay_garden_intro_sky_v1"
 
         intro_page.reload(wait_until="domcontentloaded")
+        preload_snap = intro_page.evaluate("() => window.__preloadSnap")
+        assert preload_snap and preload_snap["hasPreload"] and not preload_snap["introStarted"], f"Expected preload snapshot before boot(): {preload_snap}"
+        assert preload_snap["sky"] == "night" and "rgb(28, 41, 71)" in preload_snap["bg"], f"Expected night preload gradient before boot(), got: {preload_snap}"
+
         intro_page.wait_for_selector("#intro-overlay[data-island='forest']", timeout=3000)
+        assert intro_page.evaluate("() => localStorage.getItem('essay_garden_intro_sky_v1')") == "night", "bgManager must persist essay_garden_intro_sky_v1"
         intro_meta = intro_page.evaluate("""() => ({
           island: document.getElementById('intro-overlay').dataset.island,
           sky: document.getElementById('intro-overlay').dataset.sky,
@@ -1616,10 +1626,16 @@ function makeFakeTimers() {
         intro_page.wait_for_function("() => window.__introScreen.getState().phase === 'done'", timeout=7000)
         assert intro_page.locator("#intro-overlay").is_hidden()
 
-        # 桌面版過場截圖與點擊略過驗證
-        intro_page.evaluate("() => localStorage.removeItem('__test_delay_island_webp')")
+        # 桌面版過場截圖與點擊略過驗證（同時驗證首次升級無 essay_garden_intro_sky_v1 時回退讀取 user_prefs）
+        intro_page.evaluate("""() => {
+          localStorage.removeItem('__test_delay_island_webp');
+          localStorage.removeItem('essay_garden_intro_sky_v1');
+        }""")
         intro_page.set_viewport_size({"width": 1280, "height": 800})
         intro_page.reload(wait_until="domcontentloaded")
+        fallback_snap = intro_page.evaluate("() => window.__preloadSnap")
+        assert fallback_snap and fallback_snap["hasPreload"] and not fallback_snap["introStarted"], f"Expected fallback preload snapshot before boot(): {fallback_snap}"
+        assert fallback_snap["sky"] == "night" and "rgb(28, 41, 71)" in fallback_snap["bg"], f"Expected fallback night preload gradient, got: {fallback_snap}"
         intro_page.wait_for_selector("#intro-overlay[data-island='forest']", timeout=3000)
         intro_page.wait_for_timeout(1500)
         desk_clouds = intro_page.evaluate("""() => [...document.querySelectorAll('#intro-overlay .intro-mist-cloud')].map(el => {
@@ -1636,15 +1652,10 @@ function makeFakeTimers() {
 
         # 超長手機 (412x915 晴空+春櫻花圃) 實機比例截圖驗證
         intro_page.evaluate("""() => {
-          const raw = JSON.parse(localStorage.getItem('essay_garden_state_v4'));
-          const uid = raw.currentUserId;
-          const u = raw.users[uid];
-          const g = raw.gardens[u.activeGardenId];
-          g.regions[g.activeRegionId].theme = 'flowerbed';
-          localStorage.setItem('essay_garden_state_v4', JSON.stringify(raw));
-          localStorage.setItem('essay_garden_user_prefs_v1', JSON.stringify({
-            [uid]: { activeBgTheme: 'morning', updatedAt: Date.now() }
-          }));
+          window.__store.setBgTheme('morning');
+          const gObj = window.__store.currentGarden();
+          gObj.regions[gObj.activeRegionId].theme = 'flowerbed';
+          window.__store.saveState();
         }""")
         intro_page.set_viewport_size({"width": 412, "height": 915})
         intro_page.reload(wait_until="domcontentloaded")
