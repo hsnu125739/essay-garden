@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261205c';
-import { DEMO_ESSAY_ID } from './store.js?v=20261205c';
-import { createGardenStore } from './cloud-store.js?v=20261205c';
-import { bgManager } from './bg-manager.js?v=20261205c';
+} from './engine.js?v=20261205d';
+import { DEMO_ESSAY_ID } from './store.js?v=20261205d';
+import { createGardenStore } from './cloud-store.js?v=20261205d';
+import { bgManager } from './bg-manager.js?v=20261205d';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261205c';
-import { createReactionTray } from './reaction-tray.js?v=20261205c';
-import { createIntroScreen } from './intro-screen.js?v=20261205c';
+} from './island-stage.js?v=20261205d';
+import { createReactionTray } from './reaction-tray.js?v=20261205d';
+import { createIntroScreen } from './intro-screen.js?v=20261205d';
 
-const ASSET_VER = '20261205c';
+const ASSET_VER = '20261205d';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -1297,7 +1297,7 @@ function renderModal() {
     box.innerHTML = `
       <div class="space-y-3 max-h-[85vh] overflow-y-auto">
         <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base text-[#1d4237] flex items-center gap-1.5">${icon('quill', 'w-4 h-4')}<span>${editorTitle}</span></h3>
+          <h3 class="font-bold text-base text-[#1d4237] flex items-center gap-1.5"><img src="./assets/icons/leaf-pen.png?v=${ASSET_VER}" alt="" class="w-5 h-5 object-contain shrink-0" /><span>${editorTitle}</span></h3>
           <button type="button" id="modal-close" class="text-[#786b5e] hover:text-[#382e26] text-xs font-semibold px-2 py-1">關閉</button>
         </div>
         ${showMakeUpHint ? `
