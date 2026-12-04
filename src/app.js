@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261204d';
-import { DEMO_ESSAY_ID } from './store.js?v=20261204d';
-import { createGardenStore } from './cloud-store.js?v=20261204d';
-import { bgManager } from './bg-manager.js?v=20261204d';
+} from './engine.js?v=20261204e';
+import { DEMO_ESSAY_ID } from './store.js?v=20261204e';
+import { createGardenStore } from './cloud-store.js?v=20261204e';
+import { bgManager } from './bg-manager.js?v=20261204e';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261204d';
-import { createReactionTray } from './reaction-tray.js?v=20261204d';
-import { createIntroScreen } from './intro-screen.js?v=20261204d';
+} from './island-stage.js?v=20261204e';
+import { createReactionTray } from './reaction-tray.js?v=20261204e';
+import { createIntroScreen } from './intro-screen.js?v=20261204e';
 
-const ASSET_VER = '20261204d';
+const ASSET_VER = '20261204e';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -467,6 +467,12 @@ function renderPlantPreviewHTML(sp, plantState = null, { clearSkeleton = false }
   return `<img src="${spec.path}?v=${ASSET_VER}" alt="${escapeHtml(sp.name)}" decoding="async"${onLoadAttr} data-detail-preview="1"${flipStyle} class="w-full h-full object-contain drop-shadow-sm"/>`;
 }
 
+// 組合島嶼顯示名稱：個人為「YYYY-MM ・ 主題」，團體為「YYYY-MM ・ 主題（團名）」
+function formatRegionTitle(region, garden, themeName) {
+  const base = `${region.month} ・ ${themeName}`;
+  return garden?.type === 'group' && garden?.name ? `${base}（${garden.name}）` : base;
+}
+
 // ============================================================================
 // 3. 主畫面與全螢幕花園渲染
 // ============================================================================
@@ -474,7 +480,6 @@ function initStaticIcons() {
   document.getElementById('btn-home-settings').innerHTML = icon('settings', 'w-[22px] h-[22px] text-[#2b5e4e]');
   document.getElementById('home-prev-month').innerHTML = icon('chevLeft', 'w-7 h-7');
   document.getElementById('home-next-month').innerHTML = icon('chevRight', 'w-7 h-7');
-  document.getElementById('btn-enter-fullscreen-garden').innerHTML = `${icon('expand', 'w-3 h-3 text-[#2b5e4e]')}<span>佈置</span>`;
 
   document.getElementById('btn-back-home').innerHTML = `${icon('chevLeft', 'w-4 h-4')}<span>返回</span>`;
   document.getElementById('btn-essays-back-home').innerHTML = icon('arrowLeft', 'w-4 h-4');
@@ -735,8 +740,8 @@ function renderScreen() {
     homePrevBtn.onclick = () => stepMonth(-1);
     homeNextBtn.onclick = () => stepMonth(1);
 
-    document.getElementById('home-region-month-title').textContent = `${evalData.region.month} ・ ${themeInfo.name}`;
-    document.getElementById('home-region-status-tag').textContent = statusBadge;
+    document.getElementById('home-region-month-title').textContent = formatRegionTitle(evalData.region, viewGarden, themeInfo.name);
+    document.getElementById('btn-enter-fullscreen-garden').innerHTML = `<span>${statusBadge}</span>${icon('expand', 'w-3 h-3 text-[#2b5e4e]')}`;
     document.getElementById('home-region-subinfo').innerHTML = `
       <span>${evalData.region.size}×${evalData.region.size} 格</span>
       <span>・</span>
@@ -889,7 +894,10 @@ function renderScreen() {
     listEl.scrollTop = prevScroll;
   } else {
     // 渲染全螢幕花園
-    document.getElementById('garden-header-title').textContent = viewGarden.name;
+    const fullHeaderTitle = formatRegionTitle(evalData.region, viewGarden, themeInfo.name);
+    const headerTitleEl = document.getElementById('garden-header-title');
+    headerTitleEl.textContent = fullHeaderTitle;
+    headerTitleEl.title = fullHeaderTitle;
     document.getElementById('garden-header-energy').innerHTML = `${icon('bolt', 'w-3.5 h-3.5 text-[#0284c7]')}<span>${user.energy}</span>`;
 
     const limBagCount = Object.values(user.limitedSeeds || {}).reduce((a, b) => a + b, 0);
@@ -912,7 +920,6 @@ function renderScreen() {
     fullPrevBtn.onclick = () => stepMonth(-1);
     fullNextBtn.onclick = () => stepMonth(1);
 
-    document.getElementById('full-region-month-title').textContent = `${evalData.region.month} ・ ${themeInfo.name}`;
     const fullBadgeEl = document.getElementById('full-region-badge');
     if (fullBadgeEl) {
       fullBadgeEl.textContent = statusBadge;

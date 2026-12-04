@@ -124,7 +124,6 @@
     }
     .memo-note,
     #home-region-month-title,
-    #full-region-month-title,
     #garden-header-title,
     #essays-month-title,
     #modal-box h3,
@@ -411,15 +410,6 @@
       padding: 10px 4px 6px;
       border-bottom: 2px dashed var(--nav-dash);
     }
-    .garden-nav-title {
-      font-family: var(--font-cozy);
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--nav-ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
     .garden-nav-badge {
       font-size: 11px;
       font-weight: 700;
@@ -658,8 +648,7 @@
           <div class="pointer-events-auto sky-pill rounded-2xl px-3.5 py-1.5 text-center space-y-0.5 max-w-full">
             <div class="flex items-center justify-center gap-1.5 flex-wrap">
               <span id="home-region-month-title" class="text-sm font-extrabold text-[#1d4237]">2026-11 ・ 春櫻花圃</span>
-              <span id="home-region-status-tag" class="text-xs px-2 py-0.5 rounded-full bg-[#2b5e4e]/12 text-[#1d4237] font-semibold">當月花園</span>
-              <button type="button" id="btn-enter-fullscreen-garden" class="bg-white/95 border border-[#e5dec9] shadow-sm px-2.5 py-0.5 rounded-full text-xs font-semibold text-[#1d4237] inline-flex items-center gap-1 hover:bg-white transition"></button>
+              <button type="button" id="btn-enter-fullscreen-garden" title="進入花園佈置" aria-label="進入花園佈置" class="bg-white/95 border border-[#e5dec9] shadow-sm px-2.5 py-0.5 rounded-full text-xs font-semibold text-[#1d4237] inline-flex items-center gap-1 hover:bg-white active:scale-95 transition shrink-0"></button>
             </div>
             <div id="home-region-subinfo" class="text-xs text-[#5c5046]/90 font-medium flex items-center justify-center gap-2"></div>
           </div>
@@ -707,10 +696,7 @@
           <span class="tape-piece tape-4"></span>
         </div>
         <div class="garden-nav-hdr">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span id="full-region-month-title" class="garden-nav-title">2026-11 ・ 春櫻花圃</span>
-            <span id="full-region-badge" class="garden-nav-badge" data-archived="false">經營中</span>
-          </div>
+          <span id="full-region-badge" class="garden-nav-badge" data-archived="false">經營中</span>
           <div id="full-region-subinfo" class="garden-nav-sub"></div>
         </div>
         <div class="garden-nav-grid">
@@ -770,6 +756,6 @@
     </script>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261204d"></script>
+  <script type="module" src="./src/app.js?v=20261204e"></script>
 </body>
 </html>
