@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261205d';
-import { DEMO_ESSAY_ID } from './store.js?v=20261205d';
-import { createGardenStore } from './cloud-store.js?v=20261205d';
-import { bgManager } from './bg-manager.js?v=20261205d';
+} from './engine.js?v=20261205e';
+import { DEMO_ESSAY_ID } from './store.js?v=20261205e';
+import { createGardenStore } from './cloud-store.js?v=20261205e';
+import { bgManager } from './bg-manager.js?v=20261205e';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261205d';
-import { createReactionTray } from './reaction-tray.js?v=20261205d';
-import { createIntroScreen } from './intro-screen.js?v=20261205d';
+} from './island-stage.js?v=20261205e';
+import { createReactionTray } from './reaction-tray.js?v=20261205e';
+import { createIntroScreen } from './intro-screen.js?v=20261205e';
 
-const ASSET_VER = '20261205d';
+const ASSET_VER = '20261205e';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -682,7 +682,7 @@ function renderScreen() {
 
     const composerBtn = document.getElementById('btn-write-composer');
     composerBtn.innerHTML = `
-      <img src="./assets/icons/leaf-pen.png?v=${ASSET_VER}" alt="" class="w-9 h-9 object-contain shrink-0 ml-0.5" />
+      <img src="./assets/icons/leaf-pen.png?v=${ASSET_VER}" alt="" class="w-7 h-7 object-contain shrink-0 ml-1" />
       <span class="flex-1 min-w-0 ${isGroup ? 'text-[11px] sm:text-xs' : 'text-xs'} text-[#786b5e] truncate">
         ${composerPrompt}
       </span>
