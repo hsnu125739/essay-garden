@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261204a';
-import { DEMO_ESSAY_ID } from './store.js?v=20261204a';
-import { createGardenStore } from './cloud-store.js?v=20261204a';
-import { bgManager } from './bg-manager.js?v=20261204a';
+} from './engine.js?v=20261204b';
+import { DEMO_ESSAY_ID } from './store.js?v=20261204b';
+import { createGardenStore } from './cloud-store.js?v=20261204b';
+import { bgManager } from './bg-manager.js?v=20261204b';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261204a';
-import { createReactionTray } from './reaction-tray.js?v=20261204a';
-import { createIntroScreen } from './intro-screen.js?v=20261204a';
+} from './island-stage.js?v=20261204b';
+import { createReactionTray } from './reaction-tray.js?v=20261204b';
+import { createIntroScreen } from './intro-screen.js?v=20261204b';
 
-const ASSET_VER = '20261204a';
+const ASSET_VER = '20261204b';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -496,7 +496,7 @@ function initStaticIcons() {
     const badgeHtml = key === 'bag'
       ? '<span id="nav-bag-badge" class="hidden absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold leading-[16px] text-center text-[#fffdf8] shadow-sm"></span>'
       : '';
-    el.innerHTML = `<span class="garden-nav-ico-wrap"><img src="./assets/nav/journal/${key}.webp?v=${ASSET_VER}" alt="${label}" decoding="async" class="garden-nav-ico"/>${badgeHtml}</span><span class="garden-nav-dot" aria-hidden="true"></span>`;
+    el.innerHTML = `<span class="garden-nav-ico-wrap"><img src="./assets/nav/journal/${key}.webp?v=${ASSET_VER}" alt="${label}" decoding="async" class="garden-nav-ico"/>${badgeHtml}</span>`;
   });
 }
 

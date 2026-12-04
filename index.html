@@ -230,13 +230,35 @@
     .bg-theme-night #garden-bg-selector-bar button:not(.ring-2):hover {
       background: rgba(34, 30, 68, 0.68);
     }
+    .bg-theme-sunset #btn-back-home,
+    .bg-theme-night #btn-back-home,
+    .bg-theme-sunset #garden-header-energy,
+    .bg-theme-night #garden-header-energy {
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.72);
+      box-shadow: none;
+      color: #fffdf8;
+    }
+    .bg-theme-sunset #btn-back-home:hover,
+    .bg-theme-night #btn-back-home:hover,
+    .bg-theme-sunset #garden-header-energy:hover,
+    .bg-theme-night #garden-header-energy:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .bg-theme-sunset #btn-back-home svg path:first-child,
+    .bg-theme-night #btn-back-home svg path:first-child {
+      opacity: 0;
+    }
+    .bg-theme-sunset #garden-header-energy svg,
+    .bg-theme-night #garden-header-energy svg {
+      color: #7dd3fc;
+    }
     /* ==================== 全螢幕花園底部：格紋紙膠帶手帳選單列（6 主題動態配色） ==================== */
     .garden-washi-nav {
       --nav-paper-bg: rgba(251, 240, 224, 0.94);
       --nav-tape-bg: rgba(154, 198, 228, 0.90);
       --nav-tape-stripe-a: rgba(255, 255, 255, 0.32);
       --nav-tape-stripe-b: rgba(255, 255, 255, 0.22);
-      --nav-dot-active: #68a6cf;
       --nav-ink: #5a4636;
       --nav-ink-sub: #8a7766;
       --nav-dash: #c4a37d;
@@ -255,7 +277,6 @@
     .bg-theme-morning .garden-washi-nav {
       --nav-paper-bg: rgba(251, 240, 224, 0.94);
       --nav-tape-bg: rgba(154, 198, 228, 0.90);
-      --nav-dot-active: #68a6cf;
       --nav-ink: #5a4636;
       --nav-ink-sub: #8a7766;
       --nav-dash: #c4a37d;
@@ -266,7 +287,6 @@
     .bg-theme-sunset .garden-washi-nav {
       --nav-paper-bg: rgba(255, 223, 209, 0.85);
       --nav-tape-bg: rgba(74, 52, 108, 0.90);
-      --nav-dot-active: #5a3e82;
       --nav-ink: #442834;
       --nav-ink-sub: #6e4c5a;
       --nav-dash: rgba(92, 58, 72, 0.56);
@@ -281,7 +301,6 @@
       --nav-tape-bg: rgba(248, 250, 255, 0.90);
       --nav-tape-stripe-a: rgba(130, 154, 206, 0.28);
       --nav-tape-stripe-b: rgba(130, 154, 206, 0.18);
-      --nav-dot-active: #ffffff;
       --nav-ink: #ffffff;
       --nav-ink-sub: rgba(238, 242, 255, 0.84);
       --nav-dash: rgba(232, 238, 255, 0.58);
@@ -294,7 +313,6 @@
     .bg-theme-rain .garden-washi-nav {
       --nav-paper-bg: #f5fffb;
       --nav-tape-bg: rgba(228, 136, 148, 0.86);
-      --nav-dot-active: #d46b79;
       --nav-ink: #254840;
       --nav-ink-sub: #5b7870;
       --nav-dash: rgba(37, 72, 64, 0.50);
@@ -304,7 +322,6 @@
     }
     .bg-theme-bubbles .garden-washi-nav {
       --nav-paper-bg: rgba(251, 246, 253, 0.88);
-      --nav-dot-active: #7eb8e2;
       --nav-ink: #423654;
       --nav-ink-sub: #76698a;
       --nav-dash: rgba(94, 118, 168, 0.52);
@@ -319,7 +336,6 @@
     .bg-theme-snow .garden-washi-nav {
       --nav-paper-bg: rgba(255, 255, 255, 0.92);
       --nav-tape-bg: rgba(196, 106, 114, 0.86);
-      --nav-dot-active: #b34f58;
       --nav-ink: #2d3e50;
       --nav-ink-sub: #627385;
       --nav-dash: rgba(45, 62, 80, 0.50);
@@ -438,8 +454,8 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      padding: 2px;
+      gap: 0;
+      padding: 2px 2px 0;
       border-radius: 12px;
       transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -467,21 +483,8 @@
       transform: rotate(0deg) translateY(-4px) scale(1.12);
       filter: var(--nav-ico-shadow-sel);
     }
-    .garden-nav-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 9999px;
-      background: var(--nav-dot-active);
-      opacity: 0;
-      transform: scale(0.4);
-      transition: opacity 160ms ease, transform 160ms ease;
-    }
-    .garden-nav-btn.is-selected .garden-nav-dot {
-      opacity: 1;
-      transform: scale(1);
-    }
     @media (prefers-reduced-motion: reduce) {
-      .garden-nav-ico, .garden-nav-dot, .garden-nav-btn { transition: none; }
+      .garden-nav-ico, .garden-nav-btn { transition: none; }
     }
     .cozy-pill {
       background: rgba(255, 253, 248, 0.88);
@@ -577,7 +580,7 @@
       bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #garden-bottom-nav {
-      padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+      padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)) !important;
     }
     #modal-overlay {
       height: 100%;
@@ -765,6 +768,6 @@
     </script>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261204a"></script>
+  <script type="module" src="./src/app.js?v=20261204b"></script>
 </body>
 </html>
