@@ -3,7 +3,7 @@ import {
   calcPlantLevel,
   computeNeighborAdjustedScales,
   isCellForbidden
-} from './engine.js?v=20261205f';
+} from './engine.js?v=20261205g';
 
 const BASE_GRID_N = 5;
 const BASE_GRID_HALF_H = 91;
@@ -24,6 +24,11 @@ const ISLAND_FULL_TOP_PAD_PX = 44; // 最高樹冠（(0,0) 完美神木）距全
 
 const MIN_ZOOM = 0.65;
 const MAX_ZOOM = 3.0;
+const FULL_DEFAULT_ZOOM = { 8: 0.91, 9: 0.85 };
+
+export function getDefaultFullZoom(regionSize) {
+  return FULL_DEFAULT_ZOOM[Number(regionSize)] ?? 1;
+}
 
 function parseSizeRule(ruleStr) {
   const s = String(ruleStr || '').trim().toUpperCase();
@@ -436,7 +441,7 @@ export function createIslandStage({
 
   let context = null;
   let pan = { x: 0, y: 0 };
-  let zoom = 1;
+  let zoom = null;
   let didDrag = false;
   const spriteSizeCache = new Map();
   let spriteRenderQueued = false;
@@ -581,6 +586,7 @@ export function createIslandStage({
 
     const fullVp = document.getElementById('full-garden-viewport');
     const fullSvg = document.getElementById('full-island-svg');
+    if (zoom === null) zoom = getDefaultFullZoom(evalData.region.size);
     alignViewBox('full', evalData.region.size);
     pan = clampPan(fullVp, fullSvg, pan.x, pan.y, zoom);
     fullSvg.innerHTML = renderIsometricIsland(evalData, {
@@ -602,7 +608,7 @@ export function createIslandStage({
 
   const resetView = () => {
     pan = { x: 0, y: 0 };
-    zoom = 1;
+    zoom = null;
   };
 
   const retryVisibleIsland = () => {

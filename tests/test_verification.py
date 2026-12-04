@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261205f"
+ASSET_VER = "20261205g"
 
 
 def load_text(name):
@@ -915,7 +915,12 @@ import fs from 'node:fs';
 assert.equal(typeof document, 'undefined', 'expected no-DOM environment');
 const fileCfg = JSON.parse(fs.readFileSync('./config/game-config.json', 'utf8'));
 const islandDims = fileCfg.spriteScale.islandDims;
-const { computeSvgViewportScale, computeIslandViewBox, clampIslandPanMetrics } = await import('./src/island-stage.js');
+const { computeSvgViewportScale, computeIslandViewBox, clampIslandPanMetrics, getDefaultFullZoom } = await import('./src/island-stage.js');
+
+assert.equal(getDefaultFullZoom(5), 1);
+assert.equal(getDefaultFullZoom(7), 1);
+assert.equal(getDefaultFullZoom(8), 0.91);
+assert.equal(getDefaultFullZoom(9), 0.85);
 
 assert.equal(computeSvgViewportScale(null, { width: 430, height: 450 }), 0);
 assert.equal(computeSvgViewportScale({ width: 0, height: 400 }, { width: 430, height: 450 }), 0);
