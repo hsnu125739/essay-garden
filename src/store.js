@@ -24,6 +24,7 @@ import {
   computePriorityBanner,
   selectCarouselEssays,
   orderEvaluatedRegions,
+  findResumablePersonalRegion,
   isGroupSoloRestricted,
   getExpansionCost,
   getActiveSeedBag,
@@ -33,7 +34,7 @@ import {
   purgeGroupBackpackPlants,
   applyForbiddenExpansionRecall,
   settleEssayWrite
-} from './engine.js?v=20261205e';
+} from './engine.js?v=20261205f';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
 export const USER_PREFS_STORAGE_KEY = 'essay_garden_user_prefs_v1';
@@ -520,6 +521,15 @@ export class GardenStateBase {
     }
 
     return orderEvaluatedRegions(list, activeGarden?.activeRegionId);
+  }
+
+  // 查詢退團後同月份是否已有可切回的原本個人島（排除唯讀快照）
+  getResumablePersonalRegion() {
+    const user = this.currentUser();
+    const personalGarden = user?.personalGardenId ? this.getGarden(user.personalGardenId) : null;
+    if (!personalGarden) return null;
+    const monthKey = this.currentDayKey(personalGarden).slice(0, 7);
+    return findResumablePersonalRegion(Object.values(personalGarden.regions || {}), monthKey);
   }
 
   // 取得頂部優先提示條（screens.md §2.3）
@@ -1550,9 +1560,16 @@ export class GardenStore extends GardenStateBase {
     user.groupSeeds = {};
     purgeGroupBackpackPlants(user.backpack, new Set(Object.keys(groupGarden.regions || {})));
     user.lastLeftGroupDay = this.currentDayKey(personalGarden);
-    const monthKey = this.currentDayKey(personalGarden).slice(0, 7);
-    this.startNewMonthRegion(resolvedTheme, monthKey, personalGarden);
-    this.notify();
+    const monthKey = user.lastLeftGroupDay.slice(0, 7);
+    const resumed = findResumablePersonalRegion(Object.values(personalGarden.regions || {}), monthKey);
+    if (resumed) {
+      resumed.status = 'active';
+      personalGarden.activeRegionId = resumed.id;
+      this.notify();
+    } else {
+      this.startNewMonthRegion(resolvedTheme, monthKey, personalGarden);
+    }
+    return { resumed: Boolean(resumed), regionId: personalGarden.activeRegionId };
   }
 
   // 模擬圈友寫一篇公開隨筆（方便測試多人共用每日 3 顆種子上限、多人成長天數 +1 與輪播混排）

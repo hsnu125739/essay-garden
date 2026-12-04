@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261205e';
-import { DEMO_ESSAY_ID } from './store.js?v=20261205e';
-import { createGardenStore } from './cloud-store.js?v=20261205e';
-import { bgManager } from './bg-manager.js?v=20261205e';
+} from './engine.js?v=20261205f';
+import { DEMO_ESSAY_ID } from './store.js?v=20261205f';
+import { createGardenStore } from './cloud-store.js?v=20261205f';
+import { bgManager } from './bg-manager.js?v=20261205f';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261205e';
-import { createReactionTray } from './reaction-tray.js?v=20261205e';
-import { createIntroScreen } from './intro-screen.js?v=20261205e';
+} from './island-stage.js?v=20261205f';
+import { createReactionTray } from './reaction-tray.js?v=20261205f';
+import { createIntroScreen } from './intro-screen.js?v=20261205f';
 
-const ASSET_VER = '20261205e';
+const ASSET_VER = '20261205f';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -682,7 +682,7 @@ function renderScreen() {
 
     const composerBtn = document.getElementById('btn-write-composer');
     composerBtn.innerHTML = `
-      <img src="./assets/icons/leaf-pen.png?v=${ASSET_VER}" alt="" class="w-7 h-7 object-contain shrink-0 ml-1" />
+      <img src="./assets/icons/leaf-pen.webp?v=${ASSET_VER}" alt="" class="w-7 h-7 object-contain shrink-0 ml-1" />
       <span class="flex-1 min-w-0 ${isGroup ? 'text-[11px] sm:text-xs' : 'text-xs'} text-[#786b5e] truncate">
         ${composerPrompt}
       </span>
@@ -1297,7 +1297,7 @@ function renderModal() {
     box.innerHTML = `
       <div class="space-y-3 max-h-[85vh] overflow-y-auto">
         <div class="flex items-center justify-between">
-          <h3 class="font-bold text-base text-[#1d4237] flex items-center gap-1.5"><img src="./assets/icons/leaf-pen.png?v=${ASSET_VER}" alt="" class="w-5 h-5 object-contain shrink-0" /><span>${editorTitle}</span></h3>
+          <h3 class="font-bold text-base text-[#1d4237] flex items-center gap-1.5"><img src="./assets/icons/leaf-pen.webp?v=${ASSET_VER}" alt="" class="w-5 h-5 object-contain shrink-0" /><span>${editorTitle}</span></h3>
           <button type="button" id="modal-close" class="text-[#786b5e] hover:text-[#382e26] text-xs font-semibold px-2 py-1">關閉</button>
         </div>
         ${showMakeUpHint ? `
@@ -2661,8 +2661,10 @@ function renderModal() {
         user.backpack,
         new Set(Object.keys(garden.regions || {}))
       ).length;
+      const resumablePersonal = store.getResumablePersonalRegion();
+      const resumeThemeName = resumablePersonal ? (catalog.themes[resumablePersonal.theme]?.name || resumablePersonal.theme) : '';
       const isConfirmingLeave = Boolean(ui.modalData?.confirmLeave);
-      const selectedLeaveTheme = ui.modalData?.leaveTheme || Object.keys(catalog.themes)[0] || 'flowerbed';
+      const selectedLeaveTheme = resumablePersonal?.theme || ui.modalData?.leaveTheme || Object.keys(catalog.themes)[0] || 'flowerbed';
       box.innerHTML = `
         <div class="space-y-3 text-xs max-h-[80vh] overflow-y-auto">
           <div class="flex items-center justify-between">
@@ -2726,10 +2728,10 @@ function renderModal() {
           </div>
 
           <div class="pt-2 border-t border-[#e5dec9] space-y-2">
-            <div class="text-[#786b5e]" style="text-wrap:pretty">退出團體時，會在相簿保留共用區域唯讀快照並<strong class="text-rose-700">銷毀未種下的本團團體種子與背包中未擺回的本團植物</strong>，同時建立新個人區域（今日內不可再自建新團）：</div>
+            <div class="text-[#786b5e]" style="text-wrap:pretty">退出團體時，會在相簿保留共用區域唯讀快照並<strong class="text-rose-700">銷毀未種下的本團團體種子與背包中未擺回的本團植物</strong>，並${resumablePersonal ? `切回本月原本的「${escapeHtml(resumeThemeName)}」個人島（保留原尺寸 ${resumablePersonal.size}×${resumablePersonal.size} 與植物）` : '建立本月新個人區域'}（今日內不可再自建新團）：</div>
             ${isConfirmingLeave ? `
               <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 space-y-2 text-rose-900">
-                <div class="font-bold">確定要退出「${escapeHtml(garden.name)}」並建立「${escapeHtml(catalog.themes[selectedLeaveTheme]?.name || selectedLeaveTheme)}」個人區嗎？</div>
+                <div class="font-bold">確定要退出「${escapeHtml(garden.name)}」並${resumablePersonal ? `切回原本的「${escapeHtml(resumeThemeName)}」個人島` : `建立「${escapeHtml(catalog.themes[selectedLeaveTheme]?.name || selectedLeaveTheme)}」個人區`}嗎？</div>
                 <div class="text-rose-700">退團將立即銷毀 <strong>${groupSeedCount} 顆本團種子</strong> 與 <strong>${groupBackpackPlantsCount} 株背包中尚未擺回的本團植物</strong>（無法復原）。</div>
                 <div class="flex gap-2 justify-end pt-1">
                   <button type="button" id="btn-leave-cancel" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-[#5c5046] font-semibold">再想想</button>
@@ -2737,10 +2739,12 @@ function renderModal() {
                 </div>
               </div>
             ` : `
-              <div class="flex gap-2">
-                <select id="sel-leave-theme" class="flex-1 rounded-xl border border-[#e5dec9] bg-white p-2">
-                  ${Object.values(catalog.themes).map(t => `<option value="${t.id}" ${t.id === selectedLeaveTheme ? 'selected' : ''}>新個人區：${t.name}</option>`).join('')}
-                </select>
+              <div class="flex gap-2 items-center">
+                ${resumablePersonal
+                  ? `<div class="flex-1 rounded-xl border border-[#e5dec9] bg-[#f6f0e4]/70 px-3 py-2 text-[#1d4237] font-semibold">切回原個人島：${escapeHtml(resumeThemeName)}（${resumablePersonal.size}×${resumablePersonal.size}）</div>`
+                  : `<select id="sel-leave-theme" class="flex-1 rounded-xl border border-[#e5dec9] bg-white p-2">
+                      ${Object.values(catalog.themes).map(t => `<option value="${t.id}" ${t.id === selectedLeaveTheme ? 'selected' : ''}>新個人區：${t.name}</option>`).join('')}
+                    </select>`}
                 <button id="btn-leave-group" class="px-3.5 py-2 rounded-xl bg-rose-100 text-rose-800 font-bold whitespace-nowrap shrink-0">退出團體</button>
               </div>
             `}
@@ -2769,7 +2773,7 @@ function renderModal() {
       const leaveBtn = document.getElementById('btn-leave-group');
       if (leaveBtn) {
         leaveBtn.onclick = () => {
-          const newTh = document.getElementById('sel-leave-theme').value;
+          const newTh = document.getElementById('sel-leave-theme')?.value || selectedLeaveTheme;
           ui.modalData = { ...(ui.modalData || {}), confirmLeave: true, leaveTheme: newTh };
           renderModal();
         };
@@ -2785,11 +2789,12 @@ function renderModal() {
       if (leaveConfirmBtn) {
         leaveConfirmBtn.onclick = () => {
           runLockedAction(leaveConfirmBtn, '退出中...', async () => {
-            await store.leaveGroupGarden(selectedLeaveTheme);
+            const leaveOut = await store.leaveGroupGarden(selectedLeaveTheme);
             resetViewingRegion();
+            syncMonthTransition();
             ui.activeModal = null;
             ui.modalData = null;
-            showToast('已保存團體快照至相簿，並切換回新個人花園');
+            showToast(leaveOut?.resumed ? '已保存團體快照至相簿，並切回原本的個人花園' : '已保存團體快照至相簿，並切換回新個人花園');
             renderApp();
           });
         };

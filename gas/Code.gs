@@ -761,6 +761,19 @@ function orderEvaluatedRegions(regionsWithEval, activeRegionId) {
   });
 }
 
+// 17b. 尋找指定月份中可從封存狀態恢復為經營中的個人區域（嚴格排除唯讀快照）
+function findResumablePersonalRegion(personalRegions, monthKey) {
+  if (!Array.isArray(personalRegions) || !monthKey) return null;
+  let best = null;
+  for (const r of personalRegions) {
+    if (!r || r.status === 'snapshot' || r.month !== monthKey) continue;
+    if (!best || Number(r.createdAt || 0) >= Number(best.createdAt || 0)) {
+      best = r;
+    }
+  }
+  return best;
+}
+
 // 18. 計算超額字數轉換能量（含單篇上限，防長文灌水）
 function calcOverflowEnergy(wordCount, config) {
   const raw = Math.floor((Number(wordCount) || 0) / config.overflowWordsPerEnergy);
@@ -3473,13 +3486,23 @@ function handleJoinGroup(payload, ctx) {
 
 function handleLeaveGroup(payload, ctx) {
   if (!ctx.user.activeGroupId) throw appError('VALIDATION_ERROR', '目前不在團體花園中');
-  var newTheme = String((payload && payload.newPersonalTheme) || 'flowerbed').trim();
-  if (!VALID_THEMES[newTheme]) throw appError('VALIDATION_ERROR', '無效的花園主題');
 
   var group = ctx.tables.groupById[ctx.user.activeGroupId];
   if (!group) throw appError('NOT_FOUND', '找不到目前所屬團體');
 
   var now = ENV.nowMs();
+  var pToday = getGameDayKey(now, ctx.user.timezone, GAME_CONFIG.dayBoundaryHour);
+  var pMonth = pToday.slice(0, 7);
+  var myPersonalGardens = ctx.tables.gardens.filter(function (g) {
+    return g.ownerType === 'personal' && g.ownerId === ctx.user.uid;
+  });
+  var resumed = findResumablePersonalRegion(myPersonalGardens, pMonth);
+  var newTheme = '';
+  if (!resumed) {
+    newTheme = String((payload && payload.newPersonalTheme) || 'flowerbed').trim();
+    if (!VALID_THEMES[newTheme]) throw appError('VALIDATION_ERROR', '無效的花園主題');
+  }
+
   var activeGroupGarden = ctx.tables.gardens.find(function (g) {
     return g.ownerType === 'group' && g.ownerId === group.groupId && g.status === 'active';
   });
@@ -3541,15 +3564,24 @@ function handleLeaveGroup(payload, ctx) {
   }
   group.updatedAt = now;
 
-  var pToday = getGameDayKey(now, ctx.user.timezone, GAME_CONFIG.dayBoundaryHour);
-  var newPersonalGarden = buildGardenRecord(ctx.tables, {
-    ownerType: 'personal',
-    ownerId: ctx.user.uid,
-    month: pToday.slice(0, 7),
-    theme: newTheme,
-    nowMs: now
-  });
-  gardenUpdates.push(newPersonalGarden);
+  var targetPersonalGarden;
+  var resumedExisting = false;
+  if (resumed) {
+    resumed.status = 'active';
+    resumed.updatedAt = now;
+    targetPersonalGarden = resumed;
+    resumedExisting = true;
+    gardenUpdates.push(resumed);
+  } else {
+    targetPersonalGarden = buildGardenRecord(ctx.tables, {
+      ownerType: 'personal',
+      ownerId: ctx.user.uid,
+      month: pMonth,
+      theme: newTheme,
+      nowMs: now
+    });
+    gardenUpdates.push(targetPersonalGarden);
+  }
 
   var groupGardenIds = {};
   for (var gg = 0; gg < ctx.tables.gardens.length; gg++) {
@@ -3568,7 +3600,8 @@ function handleLeaveGroup(payload, ctx) {
 
   return {
     snapshotGarden: snapshotGarden ? toGardenDto(snapshotGarden) : null,
-    newPersonalGarden: toGardenDto(newPersonalGarden),
+    newPersonalGarden: toGardenDto(targetPersonalGarden),
+    resumedPersonalGarden: resumedExisting,
     user: toUserDto(ctx.user)
   };
 }

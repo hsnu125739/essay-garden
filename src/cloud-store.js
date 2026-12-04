@@ -10,7 +10,7 @@ import {
   canPlaceStoredPlant,
   canStoreDecor,
   getDecorAvailability
-} from './engine.js?v=20261205e';
+} from './engine.js?v=20261205f';
 import {
   GardenStateBase,
   GardenStore,
@@ -22,8 +22,8 @@ import {
   writeActiveBgTheme,
   readActiveBgTheme,
   clearUserPrefs
-} from './store.js?v=20261205e';
-import { CloudClient, SESSION_STORAGE_KEY, generateClientMutationId } from './cloud-client.js?v=20261205e';
+} from './store.js?v=20261205f';
+import { CloudClient, SESSION_STORAGE_KEY, generateClientMutationId } from './cloud-client.js?v=20261205f';
 
 export { USER_PREFS_STORAGE_KEY };
 export const CLOUD_STATE_STORAGE_KEY = 'essay_garden_cloud_cache_v1';
@@ -1172,10 +1172,11 @@ export class CloudGardenStore extends GardenStateBase {
 
   async leaveGroupGarden(newPersonalTheme) {
     const resolvedTheme = newPersonalTheme || Object.keys(this.catalog.themes)[0] || 'flowerbed';
-    await this._requestMutation('leaveGroup', {
+    const res = await this._requestMutation('leaveGroup', {
       newPersonalTheme: resolvedTheme
     });
     await this.syncBootstrap();
+    return { resumed: Boolean(res?.resumedPersonalGarden), regionId: res?.newPersonalGarden?.gardenId || null };
   }
 
   async castGroupThemeVote(theme) {

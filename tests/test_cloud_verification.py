@@ -1068,6 +1068,7 @@ uRowA[21] = JSON.stringify(bpBeforeLeave);
 
 const leaveA = ok('leaveGroup', tokA, { newPersonalTheme: 'flowerbed' });
 eq(leaveA.snapshotGarden.status, 'snapshot', 'snapshot created');
+eq(leaveA.resumedPersonalGarden, false, 'cross-month leave creates new personal garden instead of resuming 2026-11');
 const bpAfterLeave = JSON.parse(uRowA[21]);
 eq(Boolean(bpAfterLeave.plants.bp_grp_drop), false, 'unplaced group backpack plant purged on leaveGroup');
 eq(Boolean(bpAfterLeave.plants.bp_pers_keep), true, 'personal backpack plant retained on leaveGroup');
@@ -1210,11 +1211,18 @@ eq(mock.getBatchUpdateCount(), 1, 'plantSeed uses single batchUpdate');
 
 const uCm = ok('auth', '', { username: 'u_test_cm', password: 'pw12', timezone: 'Asia/Taipei' });
 mock.resetBatchUpdateCount();
-ok('createGroup', uCm.sessionToken, { name: '單次寫入團', theme: 'forest' });
+const grpCm = ok('createGroup', uCm.sessionToken, { name: '單次寫入團', theme: 'forest' });
 eq(mock.getBatchUpdateCount(), 1, 'createGroup uses single batchUpdate');
 mock.resetBatchUpdateCount();
-ok('leaveGroup', uCm.sessionToken, { newPersonalTheme: 'flowerbed' });
+const lvCm = ok('leaveGroup', uCm.sessionToken, {});
 eq(mock.getBatchUpdateCount(), 1, 'leaveGroup uses single batchUpdate');
+eq(lvCm.resumedPersonalGarden, true, 'same-month leaveGroup resumes original personal garden without newPersonalTheme');
+eq(lvCm.newPersonalGarden.gardenId, grpCm.archivedPersonalGardenId, 'resumed personal garden matches archivedPersonalGardenId');
+eq(lvCm.newPersonalGarden.status, 'active', 'resumed personal garden restored to active');
+const cmPersonalCount = ok('bootstrap', uCm.sessionToken, {}).gardens.filter(
+  (g) => g.ownerType === 'personal' && g.status !== 'snapshot' && g.month === lvCm.newPersonalGarden.month
+).length;
+eq(cmPersonalCount, 1, 'same-month join+leave keeps exactly 1 non-snapshot personal garden in month');
 
 // (14) INTERNAL_ERROR 隔離、壞 JSON 儲存格與配額錯誤
 const badJsonPost = JSON.parse(gas.doPost({ postData: { contents: '{not_json' } }));

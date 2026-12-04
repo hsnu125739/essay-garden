@@ -538,6 +538,19 @@ export function orderEvaluatedRegions(regionsWithEval, activeRegionId) {
   });
 }
 
+// 17b. 尋找指定月份中可從封存狀態恢復為經營中的個人區域（嚴格排除唯讀快照）
+export function findResumablePersonalRegion(personalRegions, monthKey) {
+  if (!Array.isArray(personalRegions) || !monthKey) return null;
+  let best = null;
+  for (const r of personalRegions) {
+    if (!r || r.status === 'snapshot' || r.month !== monthKey) continue;
+    if (!best || Number(r.createdAt || 0) >= Number(best.createdAt || 0)) {
+      best = r;
+    }
+  }
+  return best;
+}
+
 // 18. 計算超額字數轉換能量（含單篇上限，防長文灌水）
 export function calcOverflowEnergy(wordCount, config) {
   const raw = Math.floor((Number(wordCount) || 0) / config.overflowWordsPerEnergy);

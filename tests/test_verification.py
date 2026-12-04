@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261205e"
+ASSET_VER = "20261205f"
 
 
 def load_text(name):
@@ -785,6 +785,56 @@ try:
           assertEq(Boolean(pStore.currentUser().backpack.plants.bp_drop), false, 'group backpack plant purged after leave');
           assertEq(pStore.currentUser().backpack.decor.dec_bench, 1, 'decor preserved after leave');
 
+          // (9d) 同月進退團應切回原個人島（保留擴地、未長成植物與可擺回背包植物），跨月退團才建新月島
+          const rStore = new GardenStore(cfg, cat, createMemoryStorage());
+          rStore.currentUser().energy = 1000;
+          rStore.currentUser().seeds.fb_c1 = 2;
+          rStore.currentUser().limitedSeeds.lim_7 = 1;
+          const rPersG = rStore.currentGarden();
+          const origRegId = rPersG.activeRegionId;
+          const origTheme = rPersG.regions[origRegId].theme;
+          const curMKey = rStore.currentDayKey(rPersG).slice(0, 7);
+          const sameMonthCountBefore = Object.values(rPersG.regions).filter(r => r.status !== 'snapshot' && r.month === curMKey).length;
+          assertEq(sameMonthCountBefore, 1, 'exactly 1 personal region for current month before group');
+          rStore.expandActiveRegion(); // 5x5 -> 6x6
+          const immaturePers = rStore.plantSeed('fb_c1', 0, 5);
+          // 放一株已長成並收回背包的原島植物
+          const grownPers = rStore.plantSeed('lim_7', 0, 4, true);
+          rStore.storePlant(rPersG.id, origRegId, grownPers.id);
+          rStore.createGroupGarden('同月進出團驗證', 'oasis');
+          assertEq(rPersG.regions[origRegId].status, 'archived', 'original region archived upon creating group');
+          assertEq(rStore.getResumablePersonalRegion()?.id, origRegId, 'getResumablePersonalRegion detects original same-month island');
+          const leaveSame = rStore.leaveGroupGarden('rain');
+          assertEq(leaveSame.resumed, true, 'same-month leave resumes original personal island');
+          assertEq(rStore.currentGarden().id, rPersG.id, 'returned to personal garden');
+          assertEq(rPersG.activeRegionId, origRegId, 'activeRegionId points back to original region');
+          assertEq(rPersG.regions[origRegId].status, 'active', 'original region restored to active');
+          assertEq(rPersG.regions[origRegId].theme, origTheme, 'original region theme preserved instead of overwritten');
+          assertEq(rPersG.regions[origRegId].size, 6, 'original 6x6 expansion preserved');
+          assertEq(Boolean(rPersG.regions[origRegId].plants[immaturePers.id]), true, 'immature plant preserved on resumed island');
+          const sameMonthCountAfter = Object.values(rPersG.regions).filter(r => r.status !== 'snapshot' && r.month === curMKey).length;
+          assertEq(sameMonthCountAfter, 1, 'no duplicate same-month personal region created');
+          rStore.placeStoredPlant(rPersG.id, origRegId, grownPers.id, 0, 4);
+          assertEq(Boolean(rPersG.regions[origRegId].plants[grownPers.id]), true, 'personal backpack plant can be placed back onto resumed island');
+
+          // 同月再次開團退團：依然回到同一座原島（不重複產生）
+          rStore.currentUser().lastLeftGroupDay = '';
+          rStore.createGroupGarden('同月第二次入團', 'forest');
+          const leaveSame2 = rStore.leaveGroupGarden('oasis');
+          assertEq(leaveSame2.resumed, true, 'second same-month leave resumes same original region');
+          assertEq(rPersG.activeRegionId, origRegId, 'second leave keeps identical original regionId');
+
+          // 跨月後退團：找不到當月個人島，建立新月份個人島
+          rStore.currentUser().lastLeftGroupDay = '';
+          rStore.createGroupGarden('跨月入團驗證', 'forest');
+          rStore.advanceSimulationDays(35);
+          const nextMKey = rStore.currentDayKey(rPersG).slice(0, 7);
+          assertEq(rStore.getResumablePersonalRegion(), null, 'no resumable personal island across month boundary');
+          const leaveCross = rStore.leaveGroupGarden('oasis');
+          assertEq(leaveCross.resumed, false, 'cross-month leave creates new personal region');
+          assertEq(rPersG.regions[rPersG.activeRegionId].month, nextMKey, 'new cross-month region has new month');
+          assertEq(rPersG.regions[rPersG.activeRegionId].theme, 'oasis', 'cross-month leave applies chosen theme');
+
           // 月底最後 3 天且有可收回裝飾時顯示收回提醒
           pStore.advanceToMonthEnd();
           const curPersReg = pStore.currentGarden().regions[pStore.currentGarden().activeRegionId];
@@ -1532,7 +1582,19 @@ function makeFakeTimers() {
         assert welcome_check["hasInvite"] and welcome_check["hasGrowthPts"] and welcome_check["hasInfoBtn"] and not welcome_check["overflow"], f"Group welcome modal check failed: {welcome_check}"
         e2e_page.click("#btn-group-welcome-info")
         e2e_page.wait_for_selector("#btn-leave-group", state="visible", timeout=2000)
-        e2e_page.click("#modal-close")
+        assert e2e_page.locator("#sel-leave-theme").count() == 0, "Theme picker should be hidden when same-month original island is resumable"
+        assert "切回原個人島" in e2e_page.locator("#modal-box").inner_text(), "Expected resume personal island hint in group leave section"
+        e2e_page.click("#btn-leave-group")
+        e2e_page.wait_for_selector("#btn-leave-confirm", state="visible", timeout=2000)
+        assert "切回原本的" in e2e_page.locator("#modal-box").inner_text()
+        e2e_page.click("#btn-leave-confirm")
+        e2e_page.wait_for_selector("#modal-overlay", state="hidden", timeout=3000)
+        resumed_e2e = e2e_page.evaluate("""() => {
+          const g = window.__store.currentGarden();
+          const reg = g.regions[g.activeRegionId];
+          return { type: g.type, theme: reg.theme, size: reg.size, status: reg.status };
+        }""")
+        assert resumed_e2e["type"] == "personal" and resumed_e2e["theme"] == "oasis" and resumed_e2e["size"] == 8 and resumed_e2e["status"] == "active", f"Expected resumed oasis 8x8 island, got: {resumed_e2e}"
 
         # 驗證遊戲進場過場整合：forest + night 顯示、慢網延遲重繪、點擊略過與手機/桌面版畫面截圖
         intro_page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True)
