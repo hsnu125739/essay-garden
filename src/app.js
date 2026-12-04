@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261204e';
-import { DEMO_ESSAY_ID } from './store.js?v=20261204e';
-import { createGardenStore } from './cloud-store.js?v=20261204e';
-import { bgManager } from './bg-manager.js?v=20261204e';
+} from './engine.js?v=20261204f';
+import { DEMO_ESSAY_ID } from './store.js?v=20261204f';
+import { createGardenStore } from './cloud-store.js?v=20261204f';
+import { bgManager } from './bg-manager.js?v=20261204f';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261204e';
-import { createReactionTray } from './reaction-tray.js?v=20261204e';
-import { createIntroScreen } from './intro-screen.js?v=20261204e';
+} from './island-stage.js?v=20261204f';
+import { createReactionTray } from './reaction-tray.js?v=20261204f';
+import { createIntroScreen } from './intro-screen.js?v=20261204f';
 
-const ASSET_VER = '20261204e';
+const ASSET_VER = '20261204f';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
