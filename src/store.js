@@ -33,7 +33,7 @@ import {
   purgeGroupBackpackPlants,
   applyForbiddenExpansionRecall,
   settleEssayWrite
-} from './engine.js?v=20261204b';
+} from './engine.js?v=20261204c';
 
 export const DEMO_ESSAY_ID = 'essay_demo_welcome';
 export const USER_PREFS_STORAGE_KEY = 'essay_garden_user_prefs_v1';
