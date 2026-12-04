@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261204c';
-import { DEMO_ESSAY_ID } from './store.js?v=20261204c';
-import { createGardenStore } from './cloud-store.js?v=20261204c';
-import { bgManager } from './bg-manager.js?v=20261204c';
+} from './engine.js?v=20261204d';
+import { DEMO_ESSAY_ID } from './store.js?v=20261204d';
+import { createGardenStore } from './cloud-store.js?v=20261204d';
+import { bgManager } from './bg-manager.js?v=20261204d';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261204c';
-import { createReactionTray } from './reaction-tray.js?v=20261204c';
-import { createIntroScreen } from './intro-screen.js?v=20261204c';
+} from './island-stage.js?v=20261204d';
+import { createReactionTray } from './reaction-tray.js?v=20261204d';
+import { createIntroScreen } from './intro-screen.js?v=20261204d';
 
-const ASSET_VER = '20261204c';
+const ASSET_VER = '20261204d';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -920,8 +920,9 @@ function renderScreen() {
     }
     const fullSubinfoEl = document.getElementById('full-region-subinfo');
     if (fullSubinfoEl) {
-      fullSubinfoEl.textContent = `${evalData.region.size}×${evalData.region.size} 格`;
-      fullSubinfoEl.title = `已長成 ${grownCount} 株 / 成長中 ${growingCount} 株`;
+      const subText = `${evalData.region.size}×${evalData.region.size}格・已長成${grownCount}株 / 成長中${growingCount}株`;
+      fullSubinfoEl.textContent = subText;
+      fullSubinfoEl.title = subText;
     }
 
     const placeBar = document.getElementById('placing-banner');

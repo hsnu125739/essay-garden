@@ -403,9 +403,10 @@
       position: relative;
       z-index: 2;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 2px 6px;
       margin: 0 10px;
       padding: 10px 4px 6px;
       border-bottom: 2px dashed var(--nav-dash);
@@ -430,8 +431,9 @@
     }
     .garden-nav-badge[data-archived="true"] { opacity: 0.78; }
     .garden-nav-sub {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
       color: var(--nav-ink-sub);
       white-space: nowrap;
       flex-shrink: 0;
@@ -768,6 +770,6 @@
     </script>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261204c"></script>
+  <script type="module" src="./src/app.js?v=20261204d"></script>
 </body>
 </html>
