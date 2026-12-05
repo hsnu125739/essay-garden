@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261205m"
+ASSET_VER = "20261205n"
 
 
 def load_text(name):
@@ -1149,7 +1149,8 @@ function makeFakeTimers() {
         e2e_failed_reqs = []
         e2e_page.on("pageerror", lambda err: e2e_errors.append(str(err)))
         e2e_page.on("console", lambda msg: e2e_errors.append(msg.text) if msg.type == "error" else None)
-        e2e_page.on("requestfailed", lambda req: e2e_failed_reqs.append(req.url))
+        e2e_page.on("requestfailed", lambda req: e2e_failed_reqs.append(f"{req.url} ({req.failure})") if req.failure != "net::ERR_ABORTED" else None)
+        e2e_page.on("response", lambda res: e2e_failed_reqs.append(f"{res.status} {res.url}") if res.status >= 400 else None)
 
         def skip_intro(page):
             page.wait_for_function("() => window.__introScreen && window.__introScreen.getState().isReady === true", timeout=5000)
@@ -1222,10 +1223,13 @@ function makeFakeTimers() {
           const imgs = [...document.querySelectorAll('#full-island-svg image')];
           const fbC1 = imgs.find(el => (el.getAttribute('href') || '').includes('fb_c1'));
           const foC3 = imgs.find(el => (el.getAttribute('href') || '').includes('fo_c3'));
-          if (!fbC1 || !foC3) return false;
+          const fbR1 = imgs.find(el => (el.getAttribute('href') || '').includes('fb_r1'));
+          const foR2 = imgs.find(el => (el.getAttribute('href') || '').includes('fo_r2'));
+          if (!fbC1 || !foC3 || !fbR1 || !foR2) return false;
           return Math.abs(parseFloat(fbC1.getAttribute('height') || '0') - expC1) < 0.4
               && Math.abs(parseFloat(foC3.getAttribute('height') || '0') - expC3) < 0.4;
         }""", arg={"expC1": expected_fb_c1_h, "expC3": expected_fo_c3_dead_h}, timeout=5000)
+        e2e_page.wait_for_load_state("networkidle")
 
         hrefs = e2e_page.evaluate("""() => {
           const imgs = [...document.querySelectorAll('#full-island-svg image')];
@@ -1608,7 +1612,8 @@ function makeFakeTimers() {
         intro_page = browser.new_page(viewport={"width": 375, "height": 812}, has_touch=True, is_mobile=True)
         intro_page.on("pageerror", lambda err: e2e_errors.append(str(err)))
         intro_page.on("console", lambda msg: e2e_errors.append(msg.text) if msg.type == "error" else None)
-        intro_page.on("requestfailed", lambda req: e2e_failed_reqs.append(req.url))
+        intro_page.on("requestfailed", lambda req: e2e_failed_reqs.append(f"{req.url} ({req.failure})") if req.failure != "net::ERR_ABORTED" else None)
+        intro_page.on("response", lambda res: e2e_failed_reqs.append(f"{res.status} {res.url}") if res.status >= 400 else None)
         intro_page.add_init_script("""(() => {
           document.addEventListener('DOMContentLoaded', () => {
             const el = document.getElementById('intro-overlay');
