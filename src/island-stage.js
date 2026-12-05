@@ -3,7 +3,7 @@ import {
   calcPlantLevel,
   computeNeighborAdjustedScales,
   isCellForbidden
-} from './engine.js?v=20261205i';
+} from './engine.js?v=20261205j';
 
 const BASE_GRID_N = 5;
 const BASE_GRID_HALF_H = 91;
@@ -442,6 +442,7 @@ export function createIslandStage({
   let context = null;
   let pan = { x: 0, y: 0 };
   let zoom = null;
+  let lastFullKey = null;
   let didDrag = false;
   const spriteSizeCache = new Map();
   let spriteRenderQueued = false;
@@ -586,7 +587,12 @@ export function createIslandStage({
 
     const fullVp = document.getElementById('full-garden-viewport');
     const fullSvg = document.getElementById('full-island-svg');
-    if (zoom === null) zoom = getDefaultFullZoom(evalData.region.size);
+    const fullKey = `${evalData.region.id}:${evalData.region.size}`;
+    if (zoom === null || lastFullKey !== fullKey) {
+      pan = { x: 0, y: 0 };
+      zoom = getDefaultFullZoom(evalData.region.size);
+      lastFullKey = fullKey;
+    }
     alignViewBox('full', evalData.region.size);
     pan = clampPan(fullVp, fullSvg, pan.x, pan.y, zoom);
     fullSvg.innerHTML = renderIsometricIsland(evalData, {
@@ -609,6 +615,7 @@ export function createIslandStage({
   const resetView = () => {
     pan = { x: 0, y: 0 };
     zoom = null;
+    lastFullKey = null;
   };
 
   const retryVisibleIsland = () => {
