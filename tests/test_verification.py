@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261205h"
+ASSET_VER = "20261205i"
 
 
 def load_text(name):
@@ -919,8 +919,8 @@ const { computeSvgViewportScale, computeIslandViewBox, clampIslandPanMetrics, ge
 
 assert.equal(getDefaultFullZoom(5), 1);
 assert.equal(getDefaultFullZoom(7), 1);
-assert.equal(getDefaultFullZoom(8), 0.9);
-assert.equal(getDefaultFullZoom(9), 0.88);
+assert.equal(getDefaultFullZoom(8), 0.88);
+assert.equal(getDefaultFullZoom(9), 0.85);
 
 assert.equal(computeSvgViewportScale(null, { width: 430, height: 450 }), 0);
 assert.equal(computeSvgViewportScale({ width: 0, height: 400 }, { width: 430, height: 450 }), 0);
