@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261205o';
-import { DEMO_ESSAY_ID } from './store.js?v=20261205o';
-import { createGardenStore } from './cloud-store.js?v=20261205o';
-import { bgManager } from './bg-manager.js?v=20261205o';
+} from './engine.js?v=20261205p';
+import { DEMO_ESSAY_ID } from './store.js?v=20261205p';
+import { createGardenStore } from './cloud-store.js?v=20261205p';
+import { bgManager } from './bg-manager.js?v=20261205p';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261205o';
-import { createReactionTray } from './reaction-tray.js?v=20261205o';
-import { createIntroScreen } from './intro-screen.js?v=20261205o';
+} from './island-stage.js?v=20261205p';
+import { createReactionTray } from './reaction-tray.js?v=20261205p';
+import { createIntroScreen } from './intro-screen.js?v=20261205p';
 
-const ASSET_VER = '20261205o';
+const ASSET_VER = '20261205p';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -3281,17 +3281,27 @@ async function boot() {
         touchPull = {
           startX: e.touches[0].clientX,
           startY: e.touches[0].clientY,
-          startScrollLeft: rootEl.scrollLeft,
+          edgeX: null,
           overscroll: 0
         };
       }, { passive: true });
       rootEl.addEventListener('touchmove', (e) => {
         if (!touchPull || e.touches.length !== 1 || !rootEl.querySelector('[data-all-essays-tail]')) return;
-        const dx = touchPull.startX - e.touches[0].clientX;
+        const clientX = e.touches[0].clientX;
+        const dx = touchPull.startX - clientX;
         const dy = Math.abs(touchPull.startY - e.touches[0].clientY);
         const maxScroll = Math.max(0, rootEl.scrollWidth - rootEl.clientWidth);
-        if (Math.abs(dx) > dy && rootEl.scrollLeft >= maxScroll - 2) {
-          touchPull.overscroll = Math.max(0, dx - Math.max(0, maxScroll - touchPull.startScrollLeft));
+        if (rootEl.scrollLeft < maxScroll - 2) {
+          touchPull.edgeX = null;
+          if (touchPull.overscroll > 0) {
+            touchPull.overscroll = 0;
+            updateTailPullFeedback(rootEl, 0);
+          }
+          return;
+        }
+        if (Math.abs(dx) > dy || touchPull.overscroll > 0) {
+          if (touchPull.edgeX === null) touchPull.edgeX = clientX;
+          touchPull.overscroll = Math.max(0, touchPull.edgeX - clientX);
           updateTailPullFeedback(rootEl, touchPull.overscroll);
         }
       }, { passive: true });
