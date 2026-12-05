@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261205n';
-import { DEMO_ESSAY_ID } from './store.js?v=20261205n';
-import { createGardenStore } from './cloud-store.js?v=20261205n';
-import { bgManager } from './bg-manager.js?v=20261205n';
+} from './engine.js?v=20261205o';
+import { DEMO_ESSAY_ID } from './store.js?v=20261205o';
+import { createGardenStore } from './cloud-store.js?v=20261205o';
+import { bgManager } from './bg-manager.js?v=20261205o';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261205n';
-import { createReactionTray } from './reaction-tray.js?v=20261205n';
-import { createIntroScreen } from './intro-screen.js?v=20261205n';
+} from './island-stage.js?v=20261205o';
+import { createReactionTray } from './reaction-tray.js?v=20261205o';
+import { createIntroScreen } from './intro-screen.js?v=20261205o';
 
-const ASSET_VER = '20261205n';
+const ASSET_VER = '20261205o';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -714,7 +714,7 @@ function renderScreen() {
             <svg class="relative z-[1] w-full h-11 pointer-events-none" viewBox="0 0 136 44" preserveAspectRatio="none"><path d="${tailWavePath}" fill="#9aa5cc" fill-opacity="0.88"/></svg>
             <span class="tail-stack-grain"></span>
           </span>
-          <span data-tail-arrow class="relative z-[2] w-8 h-8 mb-1 rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
+          <span data-tail-arrow class="relative z-[2] w-7 h-7 mb-[1px] rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
           <span data-tail-label class="relative z-[2] text-[13px] font-bold text-[#1d4237] leading-[22px]">向左滑動<br/>查看全部</span>
           <span class="relative z-[2] mt-[2px] h-[18px] px-2.5 rounded-full bg-[#fffdf8]/88 text-[#5c5046] border border-[#dfd2ba] text-[11px] font-semibold leading-none inline-flex items-center justify-center tabular-nums">共 ${allEssays.length} 則</span>
         </span>
