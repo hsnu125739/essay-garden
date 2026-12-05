@@ -557,6 +557,81 @@
       padding-bottom: 24px;
       margin-bottom: -16px;
     }
+    .tail-stack-sheet,
+    .tail-stack-card {
+      transform-origin: center bottom;
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tail-stack-btn.is-pulling .tail-stack-sheet,
+    .tail-stack-btn.is-pulling .tail-stack-card {
+      transition: none;
+    }
+    .tail-stack-sheet {
+      position: absolute;
+      inset: 2px 0 0;
+      border-radius: 16px;
+      border: 1px solid #d7c8ad;
+      overflow: hidden;
+      pointer-events: none;
+      box-shadow: 3px 5px 10px -3px rgba(45, 34, 24, 0.16);
+    }
+    .tail-stack-s2 {
+      background:
+        repeating-linear-gradient(180deg, transparent 0 21px, rgba(155, 176, 166, 0.28) 21px 22px),
+        linear-gradient(180deg, #fffef9 0%, #f7eedd 100%);
+      transform: translateX(1px) translateY(-1px) rotate(4.5deg);
+    }
+    .tail-stack-s1 {
+      background:
+        repeating-linear-gradient(180deg, transparent 0 21px, rgba(155, 176, 166, 0.28) 21px 22px),
+        linear-gradient(180deg, #fffdf8 0%, #f5ead6 100%);
+      transform: translateX(2px) translateY(-0.5px) rotate(2.2deg);
+    }
+    .tail-stack-card {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background:
+        repeating-linear-gradient(180deg, transparent 0 21px, rgba(155, 176, 166, 0.28) 21px 22px),
+        linear-gradient(180deg, #fffef9 0%, #f7eedd 100%);
+      box-shadow: 3px 6px 12px -3px rgba(45, 34, 24, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    @media (hover: hover) {
+      .tail-stack-btn:not(.is-pulling):hover .tail-stack-card {
+        transform: rotate(-1.5deg);
+      }
+    }
+    .tail-stack-grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.34;
+      mix-blend-mode: multiply;
+      z-index: 1;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.55 0 0 0 0 0.45 0 0 0 0 0.32 0 0 0 0.14 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+    .tail-stack-washi {
+      position: absolute;
+      top: -7px;
+      left: 50%;
+      transform: translateX(-50%) rotate(1.5deg);
+      width: 50px;
+      height: 16px;
+      border-radius: 2px;
+      background: repeating-linear-gradient(90deg, rgba(43, 94, 78, 0.24) 0 6px, rgba(255, 253, 248, 0.68) 6px 12px);
+      border: 1px solid rgba(43, 94, 78, 0.22);
+      box-shadow: 0 2px 5px rgba(45, 34, 24, 0.12);
+      z-index: 4;
+      pointer-events: none;
+    }
     #full-garden-viewport svg { touch-action: none; }
     #app-container {
       height: 100%;
@@ -758,6 +833,6 @@
     </script>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261205l"></script>
+  <script type="module" src="./src/app.js?v=20261205m"></script>
 </body>
 </html>

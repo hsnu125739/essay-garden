@@ -15,19 +15,19 @@ import {
   canCreateGroupToday,
   listGroupBackpackPlants,
   previewForbiddenExpansionRecall
-} from './engine.js?v=20261205l';
-import { DEMO_ESSAY_ID } from './store.js?v=20261205l';
-import { createGardenStore } from './cloud-store.js?v=20261205l';
-import { bgManager } from './bg-manager.js?v=20261205l';
+} from './engine.js?v=20261205m';
+import { DEMO_ESSAY_ID } from './store.js?v=20261205m';
+import { createGardenStore } from './cloud-store.js?v=20261205m';
+import { bgManager } from './bg-manager.js?v=20261205m';
 import {
   getPlantSpriteSpec,
   getDecorSpriteSpec as resolveDecorSpriteSpec,
   createIslandStage
-} from './island-stage.js?v=20261205l';
-import { createReactionTray } from './reaction-tray.js?v=20261205l';
-import { createIntroScreen } from './intro-screen.js?v=20261205l';
+} from './island-stage.js?v=20261205m';
+import { createReactionTray } from './reaction-tray.js?v=20261205m';
+import { createIntroScreen } from './intro-screen.js?v=20261205m';
 
-const ASSET_VER = '20261205l';
+const ASSET_VER = '20261205m';
 const TAIL_PULL_THRESHOLD_PX = 52;
 
 const RARITY_ZH = {
@@ -699,12 +699,25 @@ function renderScreen() {
     renderedEssayMap.clear();
     homeEssays.forEach(e => renderedEssayMap.set(e.id, e));
 
+    const tailWavePath = 'M0,0 L136,0 L136,36 Q124.6,29 113.3,36 T90.6,36 T68,36 T45.3,36 T22.6,36 T0,36 Z';
     const tailBtnHtml = `
-      <button type="button" id="btn-all-essays-tail" data-all-essays-tail="1" class="relative overflow-hidden shrink-0 w-[34%] h-[clamp(196px,31vh,264px)] rounded-2xl bg-gradient-to-b from-[#fffdf9] to-[#f4ead7] border border-[#ddd0b7] shadow-[0_8px_20px_-6px_rgba(45,34,24,0.14),inset_0_1px_0_rgba(255,255,255,0.85)] px-2.5 flex flex-col items-center justify-center gap-2 text-center hover:brightness-[1.01] transition cursor-pointer">
-        <span class="pointer-events-none absolute -top-0.5 right-3 w-3 h-5 rounded-b-sm bg-[#2b5e4e]/85 shadow-sm" aria-hidden="true"></span>
-        <span data-tail-arrow class="w-9 h-9 rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
-        <span data-tail-label class="text-xs font-bold text-[#1d4237] leading-snug">向左滑動<br/>查看全部</span>
-        <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#fffdf8]/85 text-[#5c5046] border border-[#e2d6be] tabular-nums">共 ${allEssays.length} 則</span>
+      <button type="button" id="btn-all-essays-tail" data-all-essays-tail="1" class="tail-stack-btn relative shrink-0 w-[34%] h-[clamp(196px,31vh,264px)] text-center cursor-pointer mr-1.5">
+        <span data-tail-s2 class="tail-stack-sheet tail-stack-s2" aria-hidden="true">
+          <svg class="absolute top-0 left-0 w-full h-11 pointer-events-none" viewBox="0 0 136 44" preserveAspectRatio="none"><path d="${tailWavePath}" fill="#f0a6b3" fill-opacity="0.9"/></svg>
+        </span>
+        <span data-tail-s1 class="tail-stack-sheet tail-stack-s1" aria-hidden="true">
+          <svg class="absolute top-0 left-0 w-full h-11 pointer-events-none" viewBox="0 0 136 44" preserveAspectRatio="none"><path d="${tailWavePath}" fill="#b4cf8e" fill-opacity="0.9"/></svg>
+        </span>
+        <span data-tail-card class="tail-stack-card">
+          <span class="tail-stack-washi" aria-hidden="true"></span>
+          <span class="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none" aria-hidden="true">
+            <svg class="relative z-[1] w-full h-11 pointer-events-none" viewBox="0 0 136 44" preserveAspectRatio="none"><path d="${tailWavePath}" fill="#9aa5cc" fill-opacity="0.88"/></svg>
+            <span class="tail-stack-grain"></span>
+          </span>
+          <span data-tail-arrow class="relative z-[2] w-9 h-9 rounded-full bg-[#2b5e4e]/12 text-[#2b5e4e] flex items-center justify-center transition-colors">${icon('arrowLeft', 'w-4 h-4')}</span>
+          <span data-tail-label class="relative z-[2] text-xs font-bold text-[#1d4237] leading-snug">向左滑動<br/>查看全部</span>
+          <span class="relative z-[2] text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#fffdf8]/88 text-[#5c5046] border border-[#dfd2ba] tabular-nums">共 ${allEssays.length} 則</span>
+        </span>
       </button>`;
     let cardsHtml = '';
     if (allEssays.length === 0) {
@@ -3164,9 +3177,25 @@ async function boot() {
     const tail = rowEl?.querySelector('[data-all-essays-tail]');
     if (!tail) return;
     const ready = pullPx >= TAIL_PULL_THRESHOLD_PX;
+    const t = pullPx > 0 ? Math.min(1, pullPx / TAIL_PULL_THRESHOLD_PX) : 0;
     const shift = pullPx > 0 ? Math.min(28, pullPx * 0.35) : 0;
+    tail.classList.toggle('is-pulling', t > 0.01);
     tail.style.transition = pullPx > 0 ? 'none' : 'transform 180ms ease';
     tail.style.transform = shift ? `translateX(-${shift.toFixed(1)}px)` : '';
+    const card = tail.querySelector('[data-tail-card]');
+    const s1 = tail.querySelector('[data-tail-s1]');
+    const s2 = tail.querySelector('[data-tail-s2]');
+    if (card && s1 && s2) {
+      if (t <= 0.001) {
+        card.style.transform = '';
+        s1.style.transform = '';
+        s2.style.transform = '';
+      } else {
+        card.style.transform = `translateX(${(-16 * t).toFixed(1)}px) rotate(${(-6.2 * t).toFixed(2)}deg)`;
+        s1.style.transform = `translateX(${(2 - 10 * t).toFixed(1)}px) translateY(${(-0.5 - 0.5 * t).toFixed(1)}px) rotate(${(2.2 - 4.4 * t).toFixed(2)}deg)`;
+        s2.style.transform = `translateX(${(1 - 5 * t).toFixed(1)}px) translateY(${(-1 - 0.5 * t).toFixed(1)}px) rotate(${(4.5 - 3.2 * t).toFixed(2)}deg)`;
+      }
+    }
     const arrow = tail.querySelector('[data-tail-arrow]');
     const label = tail.querySelector('[data-tail-label]');
     if (arrow) {
