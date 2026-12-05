@@ -3,7 +3,7 @@ import {
   calcPlantLevel,
   computeNeighborAdjustedScales,
   isCellForbidden
-} from './engine.js?v=20261205j';
+} from './engine.js?v=20261205k';
 
 const BASE_GRID_N = 5;
 const BASE_GRID_HALF_H = 91;
@@ -25,9 +25,20 @@ const ISLAND_FULL_TOP_PAD_PX = 44; // 最高樹冠（(0,0) 完美神木）距全
 const MIN_ZOOM = 0.65;
 const MAX_ZOOM = 3.0;
 const FULL_DEFAULT_ZOOM = { 8: 0.88, 9: 0.85 };
+const HOME_MAX_SCREEN_WIDTH_RATIO = 0.94;
 
 export function getDefaultFullZoom(regionSize) {
   return FULL_DEFAULT_ZOOM[Number(regionSize)] ?? 1;
+}
+
+export function computeHomeFitZoom(regionSize, svgRect, screenWidth, dims) {
+  const baseScale = computeSvgViewportScale(svgRect, { width: HOME_VB_W, height: HOME_VB_H });
+  const sw = Number(screenWidth);
+  if (!baseScale || !Number.isFinite(sw) || sw <= 0) return 1;
+  const geom = getIslandGeometry(regionSize, dims);
+  const renderedW = geom.islW * baseScale;
+  if (!(renderedW > 0)) return 1;
+  return Math.min(1, (HOME_MAX_SCREEN_WIDTH_RATIO * sw) / renderedW);
 }
 
 function parseSizeRule(ruleStr) {
@@ -210,7 +221,8 @@ export function computeIslandViewBox(mode, regionSize, viewport, dims) {
       : (Number(viewport.zoneTop) + Number(viewport.zoneBottom)) / 2;
     const svgBaseCenterY = Number(cr.top) + Number(cr.height) / 2;
     if (!Number.isFinite(targetScreenY) || !Number.isFinite(svgBaseCenterY)) return null;
-    const vbCy = geom.homeCenterY - (targetScreenY - svgBaseCenterY) / scale;
+    const hz = Number(viewport.zoom) > 0 ? Number(viewport.zoom) : 1;
+    const vbCy = (hz * geom.homeCenterY) - (targetScreenY - svgBaseCenterY) / scale;
     const y = vbCy - HOME_VB_H / 2;
     return {
       x: HOME_VB_X,
@@ -506,7 +518,13 @@ export function createIslandStage({
     return { w: fallbackSize, h: fallbackSize };
   };
 
-  const alignViewBox = (mode, regionSize) => {
+  const getHomeZoom = (regionSize) => {
+    const homeSvg = document.getElementById('home-island-svg');
+    if (!homeSvg) return 1;
+    return computeHomeFitZoom(regionSize, homeSvg.getBoundingClientRect(), window.innerWidth, islandDims);
+  };
+
+  const alignViewBox = (mode, regionSize, homeZoomOverride = null) => {
     if (mode === 'home') {
       const homeCard = document.getElementById('home-garden-card');
       const homeSvg = document.getElementById('home-island-svg');
@@ -518,7 +536,8 @@ export function createIslandStage({
         svgRect: homeSvg.getBoundingClientRect(),
         cardRect: homeCard.getBoundingClientRect(),
         zoneTop: carousel.getBoundingClientRect().bottom - padBot,
-        zoneBottom: pill.getBoundingClientRect().top
+        zoneBottom: pill.getBoundingClientRect().top,
+        zoom: homeZoomOverride ?? context?.homeZoom ?? 1
       }, islandDims);
       if (res) homeSvg.setAttribute('viewBox', res.viewBox);
       return;
@@ -573,13 +592,15 @@ export function createIslandStage({
 
     if (getScreen() === 'home') {
       const homeSvg = document.getElementById('home-island-svg');
-      alignViewBox('home', evalData.region.size);
+      const homeZoom = getHomeZoom(evalData.region.size);
+      context.homeZoom = homeZoom;
+      alignViewBox('home', evalData.region.size, homeZoom);
       homeSvg.innerHTML = renderIsometricIsland(evalData, {
         ...sharedOpts,
         interactive: false,
         placingMode: false,
         pan: { x: 0, y: 0 },
-        zoom: 1
+        zoom: homeZoom
       });
       scheduleViewBoxAlign('home');
       return;
@@ -608,8 +629,13 @@ export function createIslandStage({
   const alignActiveViewBox = () => {
     if (!context) return;
     const screen = getScreen();
-    if (screen === 'home') alignViewBox('home', context.evalData.region.size);
-    else if (screen === 'garden') alignViewBox('full', context.evalData.region.size);
+    if (screen === 'home') {
+      const homeZoom = getHomeZoom(context.evalData.region.size);
+      context.homeZoom = homeZoom;
+      const g = document.querySelector('#home-island-svg .island-pan-layer');
+      if (g) g.setAttribute('transform', getIslandTransform({ x: 0, y: 0 }, homeZoom));
+      alignViewBox('home', context.evalData.region.size, homeZoom);
+    } else if (screen === 'garden') alignViewBox('full', context.evalData.region.size);
   };
 
   const resetView = () => {
