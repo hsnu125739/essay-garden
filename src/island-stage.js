@@ -3,7 +3,7 @@ import {
   calcPlantLevel,
   computeNeighborAdjustedScales,
   isCellForbidden
-} from './engine.js?v=20261205k';
+} from './engine.js?v=20261205l';
 
 const BASE_GRID_N = 5;
 const BASE_GRID_HALF_H = 91;
@@ -25,7 +25,7 @@ const ISLAND_FULL_TOP_PAD_PX = 44; // 最高樹冠（(0,0) 完美神木）距全
 const MIN_ZOOM = 0.65;
 const MAX_ZOOM = 3.0;
 const FULL_DEFAULT_ZOOM = { 8: 0.88, 9: 0.85 };
-const HOME_MAX_SCREEN_WIDTH_RATIO = 0.94;
+const HOME_MAX_SCREEN_WIDTH_RATIO = 0.98;
 
 export function getDefaultFullZoom(regionSize) {
   return FULL_DEFAULT_ZOOM[Number(regionSize)] ?? 1;
