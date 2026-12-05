@@ -5,8 +5,8 @@
   "seedBagCap": 30,
   "homeEssayLimit": 10,
   "rarityFormula": {
-    "cap": 100,
-    "offset": 10
+    "cap": 130,
+    "offset": 20
   },
   "pityThreshold": 10,
   "decomposeEnergy": {

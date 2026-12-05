@@ -10,7 +10,7 @@ from playwright._impl._driver import compute_driver_executable
 from playwright.sync_api import sync_playwright
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSET_VER = "20261205p"
+ASSET_VER = "20261205q"
 
 
 def load_text(name):
@@ -298,7 +298,9 @@ try:
           const p10 = eng.getRarityProbabilities(10, cfg);
           assertEq([+p10.common.toFixed(1), +p10.rare.toFixed(1), +p10.epic.toFixed(1), +p10.legendary.toFixed(1)], [80.0, 17.0, 3.0, 0.0], 'probs 10');
           const p20 = eng.getRarityProbabilities(20, cfg);
-          assertEq([+p20.common.toFixed(1), +p20.rare.toFixed(1), +p20.epic.toFixed(1), +p20.legendary.toFixed(1)], [36.0, 37.0, 17.0, 10.0], 'probs 20');
+          assertEq([+p20.common.toFixed(1), +p20.rare.toFixed(1), +p20.epic.toFixed(1), +p20.legendary.toFixed(1)], [80.0, 17.0, 3.0, 0.0], 'probs 20');
+          const p150 = eng.getRarityProbabilities(150, cfg);
+          assertEq([+p150.common.toFixed(1), +p150.rare.toFixed(1), +p150.epic.toFixed(1), +p150.legendary.toFixed(1)], [32.7, 51.5, 12.1, 3.6], 'probs 150');
           assertEq(eng.calcRequiredDays(3, 2, cfg), 5, 'group 3*1.5=5');
           assertEq(eng.calcRequiredDays(2, 4, cfg), 5, 'group 2*2.5=5');
           assertEq(eng.calcRequiredDays(5, 5, cfg), 15, 'group 5*3=15');

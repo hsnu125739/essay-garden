@@ -13,7 +13,7 @@ const GAME_CONFIG = {
   dailySeedCap: 3,
   seedBagCap: 30,
   homeEssayLimit: 10,
-  rarityFormula: { cap: 100, offset: 10 },
+  rarityFormula: { cap: 130, offset: 20 },
   pityThreshold: 10,
   decomposeEnergy: { common: 2, rare: 5, epic: 10, legendary: 20 },
   dailyBaseEnergy: 10,
@@ -264,16 +264,17 @@ function countEssayWords(text) {
   return cjkMatches.length + wordMatches.length;
 }
 
-// 3. 稀有度機率公式（design.md §4.2）
+// 3. 稀有度機率公式（以 rarityFormula.cap 正規化，確保於 offset + cap 平滑收斂且總和恆為 100%）
 function getRarityProbabilities(wordCount, config) {
   const minW = config.minWords;
   if (wordCount < minW) return { common: 0, rare: 0, epic: 0, legendary: 0 };
-  const x = Math.min(Math.max(0, wordCount - config.rarityFormula.offset), config.rarityFormula.cap);
-  const d = 100 + 10 * x;
-  const common = Math.max(0, 80 - (880 * x) / d);
-  const rare = 17 + (400 * x) / d;
-  const epic = 3 + (280 * x) / d;
-  const legendary = (200 * x) / d;
+  const cap = Math.max(1, config.rarityFormula.cap);
+  const u = Math.min(Math.max(0, wordCount - config.rarityFormula.offset), cap) / cap;
+  const d = 1 + 10 * u;
+  const common = Math.max(0, 80 - (520 * u) / d);
+  const rare = 17 + (380 * u) / d;
+  const epic = 3 + (100 * u) / d;
+  const legendary = (40 * u) / d;
   return { common, rare, epic, legendary };
 }
 
