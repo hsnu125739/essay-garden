@@ -3,7 +3,7 @@ import {
   calcPlantLevel,
   computeNeighborAdjustedScales,
   isCellForbidden
-} from './engine.js?v=20261206a';
+} from './engine.js?v=20261207a';
 
 const BASE_GRID_N = 5;
 const BASE_GRID_HALF_H = 91;
