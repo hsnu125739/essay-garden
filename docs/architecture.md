@@ -12,7 +12,7 @@
 
 - 玩家每日撰寫隨筆（有效字數達 `minWords: 10`）即可抽取種子並獲得能量、累積連勝倍率與里程碑限定植物。
 - 種子種植在當月主題島嶼上，隨寫作天數自然成長（`Lv1`～`Lv5`／`perfect`），缺寫則枯萎（`withering`）或死亡（`dead`）。
-- 支援**個人模式**（預設 `5×5` 起，可擴至 `9×9`）與**小圈子多人模式**（最多 5 人，`6×6` 起，每日種子名額依人數 `1～3 人 3 顆／4 人 4 顆／5 人 5 顆`、團內達 2 人以上才開放建設、擴地依歷史最高人數計費、各自每日寫作貢獻推進共用植物成長，並支援**每月最後 3 天**投票決定次月島嶼主題）。
+- 支援**個人模式**與**小圈子多人模式**（最多 5 人）：團員各自每日寫作推進共用植物成長，並於月底投票決定次月島嶼主題（詳細數值規則見 §6）。
 - 支援能量解鎖庭園裝飾物與動態天候背景（`morning`、`sunset`、`night`、`rain`、`bubbles`、`snow` 等）。
 
 ### 1.2 技術選型與架構設計哲學
@@ -24,13 +24,6 @@
 | **雲端通訊層** | [src/cloud-client.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-client.js) 單一 `POST` + `Content-Type: text/plain;charset=utf-8` | 避開瀏覽器對 GAS Web App 的 CORS `OPTIONS` 預檢請求與跨網域 `iframe`／第三方 Cookie 阻擋問題 |
 | **後端與資料庫** | Google Apps Script V8 ([gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs)) + Google Sheets API v4 (`batchGet` / `batchUpdate` RAW 模式) | 免自建伺服器與付費 DB；透過 `LockService` 互斥鎖與矩陣式 `essays` 工作表解決併發競態與掃表瓶頸 |
 | **靜態設定 SSOT** | [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) + [config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) + [tools/sync_catalog.py](file:///d:/Antigravity%20workspaces/交通美地/tools/sync_catalog.py) | 靜態圖素與商品不入試算表（避免讀表延遲），並以單向腳本同步進 GAS |
-
-### 1.3 專案文件分工導覽
-
-| 文件 | 職責與何時查閱 |
-| :--- | :--- |
-| [docs/architecture.md](file:///d:/Antigravity%20workspaces/交通美地/docs/architecture.md)（本檔） | 專案唯一權威技術手冊：目錄結構、模組接縫、雲端資料庫 Schema、API 與錯誤碼、遊戲規則、素材擴充 SOP、驗收標準與部署流程 |
-| [AGENTS.md](file:///d:/Antigravity%20workspaces/交通美地/AGENTS.md) | 開發團隊作業規範：任務完成後確認提交、`gas/Code.gs` 修改後提醒人工部署、`ASSET_VER` 推送前強制遞增 |
 
 ---
 
@@ -140,7 +133,7 @@ flowchart TB
 │   ├── icons/                      # 網站 Favicon（32/48px PNG、192px WebP）、PWA（192/512px WebP）、iOS 圖示（180px PNG）與 UI 葉筆
 │   ├── islands/                    # 各主題島嶼底圖（{theme}_{5..9}x{5..9}.webp）
 │   │   └── overlays/               # 島嶼前景透明切片（木橋／鹿／耳廓狐／噴泉／駱駝／蘆葦，見 §4.5）
-│   └── plants/                     # 植物 14 個實際階段資料夾（*.webp，見 §7.2）
+│   └── plants/                     # 植物 14 個實際階段資料夾（*.webp，見 §7.1）
 │       ├── Lv1/ ～ Lv5/
 │       ├── perfect/
 │       ├── Lv1_wilt/ ～ Lv4_wilt/
@@ -166,35 +159,6 @@ flowchart TB
     └── island-sketches/            # 花圃、森林、沙漠綠洲物理草圖 SVG
 ```
 
-### 3.2 核心檔案職責對照表
-
-| 路徑 | 角色 | 說明 |
-| :--- | :--- | :--- |
-| [index.html](file:///d:/Antigravity%20workspaces/交通美地/index.html) | SPA 宿主頁 | 定義 `#app-container`、前後景動態層、3 大主畫面（`#screen-home` / `#screen-garden` / `#screen-essays`）、反應托盤 `#reaction-tray` 與 `#modal-overlay`；載入 `./src/app.js?v=...` |
-| [src/app.js](file:///d:/Antigravity%20workspaces/交通美地/src/app.js) | UI 控制器 | `ASSET_VER` 定義處、Duotone SVG 圖示庫、隨筆輪播（含尾端左拉進全頁）與動態行數截斷、16 個彈窗渲染與啟動初始化（不直接依賴 `store.state`、`store.isCloud` 或 `cloud-client.js`） |
-| [src/island-stage.js](file:///d:/Antigravity%20workspaces/交通美地/src/island-stage.js) | 2.5D 島嶼渲染深模組 | 封裝無 DOM 純幾何計算（`computeSvgViewportScale`、`computeIslandViewBox`、`clampIslandPanMetrics`、`computeHomeFitZoom`、`getDefaultFullZoom`）、畫家演算法排序、`catalog.islandOverlays` 前景交錯與雙指／滑鼠縮放拖移 |
-| [src/reaction-tray.js](file:///d:/Antigravity%20workspaces/交通美地/src/reaction-tray.js) | 反應托盤深模組 | 實作 `createReactionTray`：管理隨筆心情按鈕渲染、短按愛心／長按 `320ms` 浮出托盤、離線量測尺寸計算與手指左右滑選 |
-| [src/intro-screen.js](file:///d:/Antigravity%20workspaces/交通美地/src/intro-screen.js) | 進場過場深模組 | 實作無 DOM `computeIntroCloudLayout()`（1.5:1 動態雲霧佈局）、`createIntroCycle()` 狀態機與 `createIntroScreen()`（植物生長動畫、慢網重繪與雲霧視差撥開） |
-| [src/engine.js](file:///d:/Antigravity%20workspaces/交通美地/src/engine.js) | 核心純函式引擎 | 含 `settleEssayWrite` 等無副作用純函式（換日、投票視窗、字數、抽種機率、溢字能量上限、連勝與補寫救援、植物惰性結算、相鄰防重疊縮放、禁區判斷與擴地自動收回、背包／種子隔離、換月投票、優先提示條等），零外部相依 |
-| [src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js) | 共用狀態基底與本機 Store | 定義共用 `GardenStateBase`、本機 `GardenStore`、示範歡迎隨筆、管理者時間模擬、統一前端偏好存取 (`USER_PREFS_STORAGE_KEY`) 與 `createMemoryStorage()` |
-| [src/cloud-store.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-store.js) | 雲端狀態深模組與工廠 | 實作 `CloudGardenStore extends GardenStateBase`（非同步雲端寫入、30 天 TTL 秒開快取、月份隨筆按需載入與樂觀回滾），並匯出 `resolveRunMode` 與 `createGardenStore` |
-| [src/cloud-client.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-client.js) | 雲端傳輸深模組 | 實作 `CloudClient`：單一 `POST text/plain`、25 秒逾時中止、`serverTimeMs` 校準、`AUTH_INVALID` 處理與 `ping()` 預熱 |
-| [src/bg-manager.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-manager.js) | 動態天候與背景深模組 | 實作 `BgManager`、`DOMAdapter`、`VirtualAdapter`、`StageScope`、`scopeSvgIds`，管理圖層、CSS 單次注入、背景省電暫停與雙軌主題合併 |
-| [src/bg-themes.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-themes.js) | 背景主題庫與宣告式編譯器 | 註冊 6 款程式主題（`BG_THEMES`）、提供雲朵／閃爍／飄落／上升共用原語，以及 `compileDeclarativeTheme()` |
-| [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) | **素材唯一事實來源 (SSOT)** | 定義 `themes`（3 島含 `pageBg`）、`species`（46 株含 `size`／選填 `file`）、`decor`（30 款含 `theme`、`minSize`、`cost`、`size`／選填 `anchorY`、`offsetX`、`file`）、`cardStyles`（7 款便條紙）、`reactions`（5 款心情）、`bgThemes`（6 款）與 `islandOverlays`（島嶼前景分離圖層座標與深度表） |
-| [config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) | 遊戲全域數值與尺寸級距 | 定義換日時間、字數下限、稀有度公式、保底、連勝倍率、溢字能量上限 (`maxOverflowEnergyPerEssay`)、個人與團體分級擴地費用、`forbiddenCells` 禁區表、`spriteScale.plantSizePresets` 與 `spriteScale.islandDims` |
-| [config/cloud-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/cloud-config.json) | 雲端開關與端點設定 | 設定 `mode`（`"local"` \| `"cloud"`）、`gasWebAppUrl` 與 `spreadsheetId`（不含任何密鑰） |
-| [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) | 權威雲端後端 | 內含 `// <SYNC:...>` 同步區塊、同源核心規則、表頭名稱索引器（`buildHeaderIndex`）、批次寫回收集器、密碼雜湊與 Session LRU 驗證、28 個 Action 與每日備份 |
-| [gas/appsscript.json](file:///d:/Antigravity%20workspaces/交通美地/gas/appsscript.json) | GAS 專案清單 | 啟用 `Sheets v4` 進階服務、V8 runtime、Web App 權限（以部署者身分執行、允許匿名存取） |
-| [tools/sync_catalog.py](file:///d:/Antigravity%20workspaces/交通美地/tools/sync_catalog.py) | 同步與版號管理工具 | 將 `config/game-config.json`、`config/catalog.json` 與 `src/engine.js` 單向同步至 `gas/Code.gs`、`--check` 稽核一致性、`--bump-ver` 更新 7 檔 `ASSET_VER` |
-| [tools/png_to_webp.py](file:///d:/Antigravity%20workspaces/交通美地/tools/png_to_webp.py) | 美術轉檔與縮放工具 | 基於 Pillow `LANCZOS` 與專案尺寸規範，將 `assets_png/` 原檔轉為 `assets/` WebP/PNG（支援 `--type`、`-w`/`-h` 範圍條件、`--sync` 一對多與 `--overwrite` 防誤蓋） |
-| [tools/shadow-tool.html](file:///d:/Antigravity%20workspaces/交通美地/tools/shadow-tool.html) | 輔助調校工具 | 圖片橢圓陰影編輯器，供美術素材後製使用 |
-| [tests/test_verification.py](file:///d:/Antigravity%20workspaces/交通美地/tests/test_verification.py) | L0 靜態契約與前端 E2E | 4 階段自動化驗收（契約／資源完整性、瀏覽器模組單測 + Node 無 DOM 單測、Playwright 圖素尺寸驗證、互動回歸） |
-| [tests/test_cloud_verification.py](file:///d:/Antigravity%20workspaces/交通美地/tests/test_cloud_verification.py) | L1～L5 雲端驗收套件 | 支援 `--stage m1\|l2\|m2\|l3b\|m3\|all`，涵蓋試算表初始化、Node 雙引擎對拍 `TC-S05`、GAS 實彈 API、併發壓測與 Playwright 雙裝置 E2E |
-
-> [!NOTE]
-> `tmp/` 受 [.gitignore](file:///d:/Antigravity%20workspaces/交通美地/.gitignore) 忽略，專用於保存尚未上線的候補裝飾素材、風格參考圖與島嶼物理草圖；線上正式程式與自動化測試不會讀取 `tmp/` 內容。
-
 ---
 
 ## §4 核心深模組與接縫設計（Deep Modules & Seams）
@@ -205,27 +169,28 @@ flowchart TB
 
 匯出無副作用純函式，由 `tools/sync_catalog.py` 自動單向同步至 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 的 `// <SYNC:ENGINE:...>` 區塊並通過 `--check` 與 `TC-S05` 驗證：
 
-- **日期與投票視窗**：`getGameDayKey(dateOrMs, timeZone, boundaryHour)`、`addDays(dayKey, delta)`、`isLastDayOfMonth(dayKey)`、`isThemeVoteWindowOpen(dayKey)`（每月最後 3 天）
-- **寫作與抽種**：`countEssayWords(text)`、`getRarityProbabilities(wordCount, config)`、`rollSeed(wordCount, currentPity, theme, catalogSpecies, config, rng)`、`calcOverflowEnergy(wordCount, config)`
-- **連勝、成長與補寫影響**：`getStreakMultiplier`、`advanceStreakOnWrite`、`repairStreakOnMakeUp`、`calcRequiredDays`、`calcPlantLevel`、`countMakeUpRescueImpact`
-- **植物狀態、相鄰防重疊與區域計算**：`evaluatePlantState`、`getDecorAvailability`、`computeNeighborAdjustedScales`、`resolveGroupThemeVote`、`evaluateRegionState`
-- **背包、種子隔離與團體規則**：`normalizeBackpack`、`canStorePlant`、`canPlaceStoredPlant`、`canStoreDecor`、`isGroupSoloRestricted`、`getExpansionCost`、`getActiveSeedBag`、`getUserGroupSeedsUsedToday`、`canCreateGroupToday`、`getDailySeedCap`、`listGroupBackpackPlants`、`purgeGroupBackpackPlants`
-- **禁區自動收回與 UI 前置判定**：`isCellOccupied`、`isCellForbidden`、`previewForbiddenExpansionRecall`、`findNearestFreeCell`、`applyForbiddenExpansionRecall`、`canMakeUpYesterday`、`hasStreakBrokenYesterday`、`canRescuePlantByMakeUp`、`computePriorityBanner`、`selectCarouselEssays`、`orderEvaluatedRegions`、`findResumablePersonalRegion`
+核心職責涵蓋 5 大領域（完整 44 個匯出函式見 [src/engine.js](file:///d:/Antigravity%20workspaces/交通美地/src/engine.js)）：
+
+- **日期與投票視窗**：凌晨 04:00 換日計算、日期加減與每月最後 3 天投票視窗判定。
+- **寫作、抽種與連勝**：CJK/英數字數計算、稀有度機率、10 顆保底、溢字能量上限、連勝倍率與補寫修復。
+- **植物與區域結算**：惰性成長／枯萎／死亡狀態機、相鄰防重疊縮放、團體投票開票與區域狀態彙算。
+- **背包、種子隔離與團體規則**：個人／團體種子袋上限與隔離、單人團體建設限制、歷史最高人數擴地計費與退團清算。
+- **禁區收回與 UI 前置判定**：擴地禁區自動收回／移位、補寫救援資格、優先提示條與輪播排序。
 
 ### 4.2 `src/store.js` & `src/cloud-store.js` — 雙軌狀態 Seam（`GardenStateBase`）
 
 兩者共同繼承 [src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js) 的 `GardenStateBase` 並實作對等的對外介面，經由 `createGardenStore()` 建立實例，使 `src/app.js` 與 `src/bg-manager.js` 不需區分資料來源或直接讀取內部狀態結構：
 
-- **能力與連線接縫**：`getCapabilities()`（宣告 `{ isCloud, hasAccountAuth, supportsLocalDebug, supportsMonthJump }`）、`isAuthenticated()`、`hasMoreEssayHistory()`、`isEssayMonthLoaded()`、`ensureEssayMonthLoaded()`、`initSession()`、`ping()`。
-- **同步唯讀介面（繼承自 `GardenStateBase`）**：`subscribe`、`nowMs`、`getCurrentUserId`、`currentUser`、`currentGarden`、`getGarden`、`getRegion`、`getGridItem`、`getSpecies`、`getDecorItem`、`currentDayKey`、`getTodaySeedQuota`、`getTodayWriters`、`getYesterdayRescueNames`、`getMemberDisplayName`、`getCurrentUserMultiplier`、`getGroupGrowthMultiplier`、`getPeakMemberCount`、`isGroupSoloRestricted`、`getActiveSeedBag`、`getExpansionCost`、`getEvaluatedRegion`、`checkMonthTransition`、`getCarouselEssays`、`canMakeUpYesterday`、`canRescuePlantByMakeUp`、`isCellOccupied`、`isCellForbidden`、`getOrderedRegionsList`、`getResumablePersonalRegion`、`getPriorityBanner`、`getPreferredCardStyle`、`getUnlockedBgThemes`、`getActiveBgTheme`。
-- **狀態變更介面**（在 `src/app.js` 統一以 `await` 呼叫，同時相容同步與 `Promise`）：`submitEssay`、`updateEssayContent`、`setEssayReaction`、`makeUpYesterday`、`plantSeed`、`clearDeadPlant`、`storePlant`、`placeStoredPlant`、`buyAndPlaceDecor`、`removeDecor`、`storeDecor`、`placeStoredDecor`、`moveGridItem`、`flipGridItem`、`decomposeSeed`、`expandActiveRegion`（直接回傳 `{ region, size, expansions, recallSummary }`）、`setBgTheme`（純前端同步偏好寫入）、`setPreferredCardStyle`（純前端按 `uid` 記憶便條紙樣式）、`buyBgTheme`、`createGroupGarden`、`joinGroupByCode`、`leaveGroupGarden`、`castGroupThemeVote`、`startNewMonthRegion`、`updateDisplayName`。
+- **能力與連線接縫**：透過 `getCapabilities()` 宣告 `{ isCloud, hasAccountAuth, supportsLocalDebug, supportsMonthJump }`，並提供登入狀態檢查、月份隨筆按需載入（`ensureEssayMonthLoaded`）、`initSession()` 與 `ping()`。
+- **同步唯讀介面（繼承自 `GardenStateBase`）**：所有畫面渲染所需之查詢（使用者、花園、植物／裝飾評估、今日配額、連勝倍率、禁區與提示條）皆為同步介面，直接讀取記憶體狀態與 `src/engine.js` 計算，確保 SVG 渲染零非同步閃爍。
+- **統一狀態變更介面**：涵蓋隨筆、補寫、種植／裝飾／背包、擴地、團體、換月與背景購買，在 `src/app.js` 一律以 `await` 呼叫以同時相容本機同步與雲端 `Promise`；例外為 `setBgTheme` 與 `setPreferredCardStyle`，皆為純前端同步寫入本機偏好。
 - **瀏覽器儲存 Key 清單（6 個統一 Key，皆封裝於 Store / Client / BgManager / Preload 層）**：
-  1. `essay_garden_state_v4` (`LOCAL_STATE_STORAGE_KEY`)：本機模式完整狀態（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js#L150)）
-  2. `essay_garden_cloud_cache_v1` (`CLOUD_STATE_STORAGE_KEY`)：雲端模式秒開快取（具 **30 天過期 TTL `CLOUD_CACHE_TTL_MS`**，`AUTH_INVALID` 與登出自動清空；[src/cloud-store.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-store.js#L29-L30)）
-  3. `essay_garden_session_v1` (`SESSION_STORAGE_KEY`)：雲端永不過期 `sessionToken`（[src/cloud-client.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-client.js#L3)）
-  4. `essay_garden_user_prefs_v1` (`USER_PREFS_STORAGE_KEY`)：**按 `uid` 隔離**的前端顯示偏好（`{ [uid]: { activeBgTheme, cardStyle, updatedAt } }`），具 **180 天 `PREF_TTL_MS` 過期自動清理**，避免同一裝置多帳號切換互蓋（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js#L40)）。
-  5. `essay_garden_demo_reactions_v1` (`DEMO_REACTIONS_KEY`)：示範歡迎隨筆的獨立反應記錄（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js#L41)），於 `resetAllData()` 重置本機資料時清除。
-  6. `essay_garden_intro_sky_v1`：目前啟用天候 ID 速查快取（由 [src/bg-manager.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-manager.js#L124) 同步寫入），供 [index.html](file:///d:/Antigravity%20workspaces/交通美地/index.html#L819) `#intro-overlay` 同步預載背景漸層、消除首繪閃屏。
+  1. `essay_garden_state_v4` (`LOCAL_STATE_STORAGE_KEY`)：本機模式完整狀態（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js)）
+  2. `essay_garden_cloud_cache_v1` (`CLOUD_STATE_STORAGE_KEY`)：雲端模式秒開快取（具 **30 天過期 TTL `CLOUD_CACHE_TTL_MS`**，`AUTH_INVALID` 與登出自動清空；[src/cloud-store.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-store.js)）
+  3. `essay_garden_session_v1` (`SESSION_STORAGE_KEY`)：雲端永不過期 `sessionToken`（[src/cloud-client.js](file:///d:/Antigravity%20workspaces/交通美地/src/cloud-client.js)）
+  4. `essay_garden_user_prefs_v1` (`USER_PREFS_STORAGE_KEY`)：**按 `uid` 隔離**的前端顯示偏好（`{ [uid]: { activeBgTheme, cardStyle, updatedAt } }`），具 **180 天 `PREF_TTL_MS` 過期自動清理**，避免同一裝置多帳號切換互蓋（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js)）。
+  5. `essay_garden_demo_reactions_v1` (`DEMO_REACTIONS_KEY`)：示範歡迎隨筆的獨立反應記錄（[src/store.js](file:///d:/Antigravity%20workspaces/交通美地/src/store.js)），於 `resetAllData()` 重置本機資料時清除。
+  6. `essay_garden_intro_sky_v1`：目前啟用天候 ID 速查快取（由 [src/bg-manager.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-manager.js) 同步寫入），供 [index.html](file:///d:/Antigravity%20workspaces/交通美地/index.html) `#intro-overlay` 同步預載背景漸層、消除首繪閃屏。
 
 > [!NOTE]
 > `essay_demo_welcome` 僅於前端動態合成（非測試帳號 `u_test_*` 時顯示，日期為昨天），不寫入 Google Sheets。個人當日種子已領數量統一由 `GardenStateBase.getTodaySeedQuota()` 依當日個人隨筆 `reward.type === 'seed'` 即時計算。
@@ -263,63 +228,32 @@ flowchart TB
 
 ### 4.5 `src/app.js`、`src/island-stage.js`、`src/reaction-tray.js`、`src/intro-screen.js` & `index.html` — UI 與 2.5D 島嶼渲染引擎
 
-- **桌面滿版天空與響應式 RWD**：[index.html](file:///d:/Antigravity%20workspaces/交通美地/index.html) 將 `#app-container` 與前後景動態層延伸為 `100vw × 100vh` 滿版（`morning` 雲朵以 `calc(100vw + 120px)` 橫跨寬螢幕），`#priority-banner` 與三大畫面 `#screen-home` / `#screen-garden` / `#screen-essays` 保持 `w-full max-w-md mx-auto` 置中對齊；`<head>` 補上關鍵 `.hidden` 防 FOUC 規則、`#toast-bar` 隱藏時清空文字、375px 背包／撰寫膠囊／設定頁防斷行溢位與固定兩行相簿卡片。
-- **全螢幕背景切換列 (`renderGardenBgSelectorBar`)**：外層 `#garden-bg-selector-bar` 為純水平捲動容器（`w-full py-2 overflow-x-auto`，含防選中環垂直裁切留白、桌面滑鼠滾輪轉水平捲動與重繪位置保留），內層採 `flex items-center justify-center gap-2 px-3 w-max min-w-full`——未溢位時置中、多背景溢位時對齊 `scrollLeft = 0`，避免 Flexbox `justify-center` 負向溢出導致最左側項目（「晴空白雲」）無法捲見。
-- **3 大主畫面與和紙膠帶底部選單**：
-  - `home`：撰寫欄 + 最多 `homeEssayLimit: 10` 則便條輪播（尾端配置三層波浪疊紙卡片，左拉超過 `TAIL_PULL_THRESHOLD_PX: 52` 觸發進所有隨筆頁）+ 首頁小島預覽與膠囊（整合「佈置」按鈕）。
-  - `garden`：頂部 `#garden-header-title` 整合月份與個人／團體花園名稱、全螢幕互動島嶼、背景快速切換列、底部「和紙膠帶手帳便條導覽列（`#garden-bottom-nav`）」（整合區域經營狀態徽章、格數／植物統計與 5 大功能純繪畫導覽鈕，並依 6 種天候主題動態切換配色）。
-  - `essays`：按月份與日期群組之所有隨筆水平列，並依 `hasOlderMonths` 精確控制歷史月份載入。
-- **彈窗與載入體驗 (`ui.activeModal`)**：共 **16 個**彈窗：`auth`、`editor`（`normal` 與 `makeup` 補寫模式、SVG 即時渲染 7 款便條縮圖）、`reward`、`read_essay`（他人與示範隨筆隱藏款式列）、`plant_detail`、`decor_detail`（非當月島嶼提示不可收回）、`confirm_archived_decor`（擺放裝飾至非當月島嶼二次確認）、`cell_picker`、`bag`、`shop`（含禁區擴地二次確認與 10 字內詩意天候描述）、`dex`（`.img-skeleton` 載入完成自動卸除）、`album`、`group`（救活救援者顯示、退團銷毀確認彈窗）、`group_welcome`（創團／入團歡迎引導彈窗）、`theme_picker`、`settings`。
-- **2.5D 等距島嶼渲染深模組（[src/island-stage.js](file:///d:/Antigravity%20workspaces/交通美地/src/island-stage.js)）**：
-  - `config.spriteScale.islandDims`（SSOT）對應 `5×5` 至 `9×9` 實體裁切後的 SVG 座標寬高（`{5:420×410, 6:504×462, 7:588×524, 8:672×584, 9:756×645}`）。
-  - `computeSvgViewportScale()`、`computeIslandViewBox()`、`clampIslandPanMetrics()`、`computeHomeFitZoom()`（首頁島嶼寬度上限 `HOME_MAX_SCREEN_WIDTH_RATIO: 0.98`）與 `getDefaultFullZoom()`（全螢幕 `8×8` 預設 `0.88`、`9×9` 預設 `0.85`）為匯出的無 DOM 純函式（於 `tests/test_verification.py` 直接在 Node 環境驗證邊界與 `-0` 正規化）。
-  - 渲染排序：依畫家演算法 `(a.x + a.y) - (b.x + b.y) || (a.x - a.y) - (b.x - b.y)` 由後往前繪製，並依 `depth` 與格子 `x + y` 交錯插入 `catalog.islandOverlays["${theme}_${N}x${N}"]`（`preserveAspectRatio="none"`、`pointer-events: none`），使高前景物件正確遮擋後方植物且不阻擋格子點擊；同時透過 `computeNeighborAdjustedScales()` 防止相鄰大型植物重疊爆框（`maxAdjacentWidth = tileWidth * maxAdjacentTiles = 137.6`）。
-  - 圖片原始比例採 `Image()` 非同步快取 `spriteSizeCache`，載入完成後透過 `requestAnimationFrame` 重繪精準尺寸；全螢幕島嶼並具備失敗重試遮罩。
-- **進場過場與雲霧視差（[src/intro-screen.js](file:///d:/Antigravity%20workspaces/交通美地/src/intro-screen.js)）**：`computeIntroCloudLayout()` 依視窗寬高算出嚴格 1.5:1 比例且隨長寬比自動增補的雲霧排列；`createIntroCycle()` 管理 `idle | drawing | parting | done` 狀態機（慢網自動重繪、`reducedMotion` 降時長）；搭配 `index.html` 內嵌 preload script 依 `essay_garden_intro_sky_v1` 首繪背景漸層實現零閃屏進場。
-- **卡片與反應互動（[src/reaction-tray.js](file:///d:/Antigravity%20workspaces/交通美地/src/reaction-tray.js)）**：`updateEssayCardLineClamps()` + `ResizeObserver` 依卡片容器高度與行高動態計算 `-webkit-line-clamp`；`createReactionTray()` 實作短按愛心／長按 `320ms` 浮出 5 款表情托盤並支援手指左右滑選。
+- **滿版天空與 3 大主畫面（[index.html](file:///d:/Antigravity%20workspaces/交通美地/index.html)）**：前後景動態層滿版延伸，主內容置中對齊；涵蓋 `home`（撰寫欄、最多 10 則便條輪播與尾端左拉進全頁、小島預覽）、`garden`（全螢幕互動島嶼、水平背景切換列、依天候變色之底部手帳導覽列）與 `essays`（按月／日分組之隨筆列表與歷史月份按需載入）。
+- **UI 控制器與彈窗（[src/app.js](file:///d:/Antigravity%20workspaces/交通美地/src/app.js)）**：定義 `ASSET_VER`、Duotone SVG 圖示庫與 16 個彈窗流程（`auth`、`editor`、`reward`、`read_essay`、`plant_detail`、`decor_detail`、`confirm_archived_decor`、`cell_picker`、`bag`、`shop`、`dex`、`album`、`group`、`group_welcome`、`theme_picker`、`settings`），不直接依賴 `store.state`、`store.isCloud` 或 `cloud-client.js`。
+- **2.5D 島嶼渲染與無 DOM 幾何（[src/island-stage.js](file:///d:/Antigravity%20workspaces/交通美地/src/island-stage.js)）**：依 `config.spriteScale.islandDims` 計算座標，匯出純幾何函式（viewBox、縮放與邊界限制）供 Node 無 DOM 測試；依畫家演算法 `(x + y)` 排序並交錯插入 `catalog.islandOverlays` 前景透明切片（`pointer-events: none`），同時透過 `computeNeighborAdjustedScales()` 防止相鄰大型植物重疊，並以 `spriteSizeCache` 非同步快取圖片比例重繪。
+- **進場過場與零閃屏（[src/intro-screen.js](file:///d:/Antigravity%20workspaces/交通美地/src/intro-screen.js)）**：匯出無 DOM `computeIntroCloudLayout()`（1.5:1 動態雲霧排列）與 `createIntroCycle()` 狀態機（`idle | drawing | parting | done`，支援慢網重繪與 `reducedMotion`），搭配 `index.html` 內嵌腳本讀取 `essay_garden_intro_sky_v1` 首繪漸層。
+- **卡片截斷與反應托盤（[src/reaction-tray.js](file:///d:/Antigravity%20workspaces/交通美地/src/reaction-tray.js)）**：`ResizeObserver` 動態計算卡片行數截斷；`createReactionTray()` 實作短按愛心／長按 `320ms` 浮出 5 款表情托盤與手指左右滑選。
 
 ### 4.6 `gas/Code.gs` — 權威雲端後端
 
 - **環境注入接縫 `ENV`**：封裝 `nowMs`、`rng`、`getUuid`、`sha256Bytes`、`LockService`、`CacheService`、`SpreadsheetApp`、`Sheets`、`ContentService`、`DriveApp`，供 `tests/test_cloud_verification.py` 在 Node 環境以 `__setGasEnv()` 注入記憶體模擬器驗證全 28 個 Action。
 - **安全與資料完整機制**：
-  - 密碼採隨機鹽 + 400 次迭代 SHA-256（`s256$<salt>$<hex>`）並以常數時間比對（`handleAuth` 驗證密碼通過後才載入 `essays` 索引）。
+  - 密碼採隨機鹽 + 400 次迭代 SHA-256（`s256$<salt>$<hex>`）並以常數時間比對。
   - `sessionHashes` 存 `SHA-256(sessionToken)` 陣列（採 LRU 上限保留最近 **10 筆**，支援多裝置同時登入而不致無限膨脹）；所有回傳 DTO 絕不包含 `passwordHash` 與 `sessionHashes`。
-  - 寫入 Google Sheets 透過 `writeBatchWithAutoCapacity()` 採樂觀批寫（日常略過無條件 `SpreadsheetApp.openById()` 與 `ensureSheetCapacity()`，僅於遭遇網格超限錯誤時按需擴容、自動補齊缺少標頭並重試）；一律走 `valueInputOption: 'RAW'`，且對 `=` / `+` / `-` / `@` / `\t` / `\r` 開頭字串防公式注入（見 §5.4）。
-  - 單格 `essays` 寫入檢查長度上限 `49,000` 字元（`CELL_LIMIT_EXCEEDED`）。
-  - `runDailyBackup()`：建立名為 `隨筆花園-自動備份` 的 Drive 資料夾備份，保留最近 14 天每日備份 + 每月 1 號永久快照。
+  - 單格 `essays` 寫入檢查長度上限 `49,000` 字元（`CELL_LIMIT_EXCEEDED`）；批次寫入防呆與每日備份細節見 §5.4。
 
 #### 28 個 `ACTION_HANDLERS` 速查表
 
-| Action | 需驗證 (`auth`) | 互斥鎖 (`lock`) | 用途 |
-| :--- | :---: | :---: | :--- |
-| `ping` | 否 | 否 | 健康檢查、GAS 預熱與回傳 `serverTimeMs` |
-| `auth` | 否 | 是 | 帳號密碼驗證（不存在時自動建帳並建立首月個人島與 `essays` 欄；LRU 保留 10 筆 Session Hash） |
-| `logout` | 是 | 是 | 僅移除目前裝置之 `tokenHash` |
-| `bootstrap` | 是 | 否 | 載入使用者、當前團體、所有個人/團體花園、近期月份隨筆、自動換月開票與植物懶回寫 |
-| `getEssaysByMonth` | 是 | 否 | 按 `YYYY-MM` 懶載入歷史月份隨筆（過濾他人私密文）並回傳 `hasOlderMonths` |
-| `updateDisplayName` | 是 | 是 | 更新顯示暱稱 |
-| `submitEssay` | 是 | 是 | 提交今日隨筆（檢查字數、個人/團體互斥抽種／保底／溢字能量上限、連勝與里程碑發放） |
-| `updateEssay` | 是 | 是 | 編輯本人既有隨筆內容、隱私與卡片樣式（不重算獎勵） |
-| `setReaction` | 是 | 是 | 設定或取消隨筆表情反應（團體私密文禁止） |
-| `makeUpYesterday` | 是 | 是 | 花 30 能量補寫昨日隨筆、修復連勝（回傳 `bridgedPreviousStreak`）並搶救連缺 2 天內之植物 |
-| `plantSeed` | 是 | 是 | 於 `active` 區域空格種下一般或限定種子（檢查禁止格與團體>=2人） |
-| `clearDeadPlant` | 是 | 是 | 花 5 能量清除已死亡植物 |
-| `storePlant` | 是 | 是 | 將本人已完全長成植物收回背包（標記原島嶼與月份） |
-| `placeStoredPlant` | 是 | 是 | 將背包內植物擺回原月份同一座非快照島嶼空格 |
-| `buyAndPlaceDecor` | 是 | 是 | 扣能量購買並擺放裝飾於非快照空格（團體需>=2人） |
-| `removeDecor` | 是 | 是 | 拆除本人擺放的裝飾（不退能量） |
-| `storeDecor` | 是 | 是 | 將當月經營中島嶼上本人擺放的裝飾收回背包（可跨島重複擺放） |
-| `placeStoredDecor` | 是 | 是 | 將背包內裝飾擺放至符合主題與尺寸的非快照島嶼（團體需>=2人） |
-| `moveGridItem` | 是 | 是 | 移動本人種植／擺放的物件至合法空格（支援鄰近避讓與禁止格檢查） |
-| `flipGridItem` | 是 | 是 | 切換本人植物或裝飾的水平翻轉朝向 (`flipped`) |
-| `decomposeSeed` | 是 | 是 | 手動分解指定背包（`personal` / `group`）種子換取能量 |
-| `expandGarden` | 是 | 是 | 扣能量擴建 `active` 區域至最高 `9×9`（團體依歷史最高人數計價並強制>=2人），自動收回落入新禁區之裝飾／成熟植物並移位成長中植物 |
-| `createGroup` | 是 | 是 | 封存個人 `active` 區，建立 `6×6` 團體花園與 6 碼邀請碼（同日退團禁止立刻再創） |
-| `joinGroup` | 是 | 是 | 透過邀請碼加入團體（上限 5 人，同步更新 `peakMemberCount` 與前成員整理） |
-| `leaveGroup` | 是 | 是 | 凍結團體當前唯讀快照到個人相簿、銷毀 `groupSeeds` 及背包內未擺放之該團植物、記錄 `lastLeftGroupDay` 並開立新個人區 |
-| `castThemeVote` | 是 | 是 | 團體於每月最後 3 天內投下下個月主題票 |
-| `startNewMonthGarden` | 是 | 是 | 個人花園跨月後選定主題開立新月 `active` 區域 |
-| `buyBgTheme` | 是 | 是 | 扣能量購買並解鎖新天候背景（記錄於 `unlocked_bg_themes_json`，前端各自決定是否套用） |
+> **驗證與鎖定規則**：除 `ping`（免驗證、免鎖）、`auth`（免驗證、需鎖）、`bootstrap` 與 `getEssaysByMonth`（需驗證、免鎖）外，其餘 **24 個寫入 Action 皆強制 `auth = 是`、`lock = 是`**。
+
+| 領域 | Action 清單與用途 |
+| :--- | :--- |
+| **系統與帳號** | `ping`（預熱／校時）、`auth`（登入或自動建帳，LRU 保留 10 筆 Session）、`logout`（移除本裝置 Token）、`bootstrap`（載入全量摘要、自動換月開票與植物懶回寫）、`getEssaysByMonth`（按月懶載入歷史隨筆）、`updateDisplayName`（更新暱稱） |
+| **隨筆與互動** | `submitEssay`（提交今日隨筆、抽種／保底／溢字能量上限與連勝里程碑）、`updateEssay`（編輯本人隨筆內容／隱私／款式，不重算獎勵）、`setReaction`（設定或取消表情，團體私密文禁止）、`makeUpYesterday`（花 30 能量補寫昨日、修復連勝並搶救連缺 2 天內植物） |
+| **植物與種子** | `plantSeed`（於 `active` 區種下一般或限定種子）、`clearDeadPlant`（花 5 能量清除枯枝）、`storePlant`（收回本人已成熟植物至背包）、`placeStoredPlant`（擺回原月份同一非快照島嶼）、`decomposeSeed`（分解指定背包種子換能量） |
+| **裝飾與物件操作** | `buyAndPlaceDecor`（購置並擺放裝飾）、`removeDecor`（拆除本人裝飾，不退能量）、`storeDecor`（收回當月島上本人裝飾至背包）、`placeStoredDecor`（跨島擺放背包裝飾）、`moveGridItem`（移動本人植物／裝飾）、`flipGridItem`（水平翻轉本人植物／裝飾） |
+| **擴地、團體與換月** | `expandGarden`（擴建 `active` 區至最高 `9×9`，含禁區自動收回與團體歷史最高人數計價）、`createGroup`（開立 `6×6` 團體島與 6 碼邀請碼）、`joinGroup`（邀請碼入團，上限 5 人）、`leaveGroup`（凍結唯讀快照、銷毀 `groupSeeds` 與背包內該團植物、記錄退團日）、`castThemeVote`（月底 3 天投次月主題）、`startNewMonthGarden`（個人跨月開新島） |
+| **動態背景** | `buyBgTheme`（扣能量解鎖新天候背景至 `unlocked_bg_themes_json`，套用狀態由前端各自管理） |
 
 ---
 
@@ -388,10 +322,11 @@ Google Sheets 硬限制為：單格上限 **50,000 字元**（本系統設安全
 | `CELL_OCCUPIED` | 目標格子 `(x, y)` 已有植物或裝飾 | `NOT_FOUND` | 指定的花園、隨筆、植物、裝飾或背景不存在 |
 | `OUT_OF_BOUNDS` | 座標超出 `0..size-1` 範圍 | `INTERNAL_ERROR` | 未預期系統或底層 JSON 格式錯誤（不外洩堆疊） |
 
-### 5.4 併發鎖、Sheets 防呆與隱私隔離矩陣
+### 5.4 併發鎖、Sheets 防呆、每日備份與隱私隔離矩陣
 
 - **併發控制與冪等保護**：所有寫入 Action 皆須取得 `LockService.getScriptLock().tryLock(10000)` 並在 `finally` 釋放（`auth` 亦保留鎖以保護同帳號併發建帳，並在驗證密碼通過後才載入 `essays` 索引），搭配 `clientMutationId`（`CacheService` 快取 600 秒）避免逾時重試造成重複扣款／抽種。
 - **Sheets 樂觀批寫與防呆效能**：禁止迴圈逐格讀寫；讀取採 `Sheets.Spreadsheets.Values.batchGet`，寫入透過 `writeBatchWithAutoCapacity()` 直接批寫並略過日常無條件 `SpreadsheetApp.openById()` 與 `ensureSheetCapacity()`，僅於捕捉到網格超限錯誤時按需擴容、自動補齊第 1 列缺少標頭並重試；全採 `valueInputOption: 'RAW'` + 欄位 `@` 純文字格式，防止日期變序號及 `= / + / - / @` 公式注入。
+- **每日備份**：於 GAS 設定每日凌晨 `03:30` 時間觸發器執行 `runDailyBackup()`，複製整本試算表至 Drive「`隨筆花園-自動備份`」資料夾，保留最近 14 份每日備份 + 每月 1 號永久快照。
 
 | 資料類別 | 本人 (`currentUid`) | 同團現任成員 | 非同團使用者 |
 | :--- | :---: | :---: | :---: |
@@ -400,11 +335,6 @@ Google Sheets 硬限制為：單格上限 **50,000 字元**（本系統設安全
 | `display_name` / `streak` | 可讀 | 可讀（摘要） | 僅歷史合種快照顯示暱稱 |
 | 自己寫的 `essays`（含 `private: true`） | 可讀寫 | 僅 `private: false` 可讀 | **禁止回傳** |
 | 團體 `gardens` / `groups`（含投票、邀請碼） | 可讀 | 可讀 | **禁止回傳** |
-
-### 5.5 自動備份與未來 SQL 遷移路線
-
-- **每日備份**：於 GAS 設定每日凌晨 `03:30` 時間觸發器執行 `runDailyBackup()`，複製整本試算表至 Drive「`隨筆花園-自動備份`」資料夾，保留最近 14 份每日備份 + 每月 1 號永久快照。
-- **未來遷移至 PostgreSQL / Cloudflare D1（> 100 人時）**：`users`、`groups`、`gardens` 表結構直接對應 SQL（`*_json` 轉 `JSONB`）；`essays` 僅需將各非空儲存格陣列展開為標準資料列並建立 `(author_uid, day_key)` 與 `(group_id, day_key)` 複合索引，前端僅替換 `cloud-client` / `cloud-store` 端點即可無痛遷移。
 
 ---
 
@@ -471,16 +401,10 @@ stateDiagram-v2
 
 所有靜態素材由 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 統一管理，配合 [config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) 與 [tools/sync_catalog.py](file:///d:/Antigravity%20workspaces/交通美地/tools/sync_catalog.py) 自動同步至 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs)。
 
-### 7.1 總體同步流程
+> [!IMPORTANT]
+> 每次新增或修改 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 或 [config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) 後，皆須執行 `tools\sync_catalog.py` 同步至 `gas/Code.gs` 並跑 `tests\test_verification.py` 驗證（完整指令見 §8.2）。
 
-每次新增或修改 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json)／[config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) 後，執行：
-
-```powershell
-$env:PYTHONIOENCODING="utf-8"
-C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_catalog.py
-```
-
-### 7.2 新增【植物】SOP
+### 7.1 新增【植物】SOP
 
 1. **準備 14 張 WebP**（預設檔名 `{id}_{name}.webp`，建議以原 PNG 採 90% 有損＋`alpha_quality=100` 無損 Alpha 轉出並需 `> 200 bytes`），放入 `assets/plants/` 下全部 **14 個資料夾**，並同步於 `assets_png/plants/` 對應路徑保留原始 PNG：
    - `Lv1`、`Lv2`、`Lv3`、`Lv4`、`Lv5`、`perfect`
@@ -500,9 +424,8 @@ C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_cat
    ```
    - `theme`：`catalog.themes` 的鍵名之一、`"common"`（通用池）或 `"limited"`（需同時補 `"milestone"` 且該天數必須在 `config/game-config.json` `milestones` 中）。
    - `size`：可填 [config/game-config.json](file:///d:/Antigravity%20workspaces/交通美地/config/game-config.json) `spriteScale.plantSizePresets` 鍵名（`mini_ground`: `W150`、`shrub_bush`: `W200`、`upright_flower`: `H190`、`bonsai_sapling`: `H210`、`standard_tree`: `H230`、`giant_sacred`: `H240`），或直接填自訂尺寸規則如 `"H220"`／`"W170"`。
-3. 執行 `tools\sync_catalog.py` 並跑 `tests\test_verification.py` 驗證。
 
-### 7.3 新增【裝飾物】SOP
+### 7.2 新增【裝飾物】SOP
 
 1. 將 1 張透明底 WebP（預設檔名 `{id}_{name}.webp`，由原 PNG 採 90% 有損＋`alpha_quality=100` 轉出，需 `> 200 bytes`）放入 `assets/decor/`，並同步於 `assets_png/decor/` 保留原 PNG（`tmp/decor-candidates/` 另存放尚未處理之候選圖）。
 2. 在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `decor` 陣列加入一筆物件：
@@ -518,9 +441,8 @@ C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_cat
    }
    ```
    - `theme` 可為 `"common"` 或各島主題 ID、`minSize` 為解鎖島嶼邊長（`5..9`）；支援選填 `"anchorY"`、`"offsetX"` 與 `"file"` 覆寫檔名。
-3. 執行 `tools\sync_catalog.py` 並跑 `tests\test_verification.py`。
 
-### 7.4 新增【天候動態背景 (`bgThemes`)】SOP（雙軌）
+### 7.3 新增【天候動態背景 (`bgThemes`)】SOP（雙軌）
 
 - **軌道 A（純設定檔，推薦 80% 情境，免改 JS）**：直接在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `bgThemes` 加入設定：
   ```json
@@ -530,41 +452,25 @@ C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe tools\sync_cat
     "cost": 80,
     "desc": "柔和粉霞天幕搭配隨風飄落的櫻花瓣。",
     "sky": "linear-gradient(180deg, #f9d5e5 0%, #fce8ef 55%, #fff7f9 100%)",
-    "image": "./assets/bg/sakura_sky.webp",
-    "thumb": "./assets/bg/sakura_thumb.webp",
-    "effect": {
-      "type": "fall",
-      "sprite": "./assets/bg/petal.png",
-      "count": 16,
-      "sizeRange": [12, 22],
-      "durRange": [9, 16],
-      "swayPx": 18,
-      "spin": true,
-      "fgRatio": 0.33
-    }
+    "effect": { "type": "fall", "sprite": "./assets/bg/petal.png", "count": 16, "fgRatio": 0.33 }
   }
   ```
   - `sky` 與 `image` 至少填一項；`thumb` 省略時自動以 `image`／`sky` 產生縮圖。
   - `effect` 選填，支援 4 種內建原語：`fall`（飄落）、`rise`（上升，支援 `risePx`）、`twinkle`（閃爍，支援 `colors` / `sprite` / `layer` / `count`）、`cloudDrift`（飄雲，支援 `cloudImage` 或 `preset: "morning" | "sunset"`）。
 - **軌道 B（高度客製動畫劇本）**：在 `config/catalog.json` 加入 `{ id, name, cost, desc }`，並在 [src/bg-themes.js](file:///d:/Antigravity%20workspaces/交通美地/src/bg-themes.js) 的 `BG_THEMES` 新增同 `id` 鍵，實作 `{ sky, css?, thumbSvg, mount(scope) }`（`BG_THEMES` 永遠優先於宣告式設定）。
-- 完成後執行 `tools\sync_catalog.py` 與 `tests\test_verification.py`。
 
-### 7.5 新增【島嶼地貌主題 (`themes`)】SOP
+### 7.4 新增【島嶼地貌主題 (`themes`)】SOP
 
 1. 準備 5 張島嶼底圖 WebP（90% 有損＋`alpha_quality=100`，需 `> 2000 bytes`）放入 `assets/islands/`：`{id}_5x5.webp`、`{id}_6x6.webp`、`{id}_7x7.webp`、`{id}_8x8.webp`、`{id}_9x9.webp`，並同步於 `assets_png/islands/` 保留原 PNG。若特定尺寸有需要遮擋後方植物之大型前景物件，可額外準備透明切片放入 `assets/islands/overlays/`（原 PNG 存 `assets_png/islands/overlays/`）並在 `config/catalog.json` 的 `islandOverlays["{id}_{N}x{N}"]` 宣告 `{ file, rx, ry, rw, rh, depth }`。
-2. 在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `themes` 新增鍵（含 `id`、`name`、`desc`、`pageBg`），並於 `species` 中為該主題補齊 4 種稀有度（`common` / `rare` / `epic` / `legendary`）的至少各 1 株植物（可含 `common` 通用池，但須確保每個稀有度抽池非空）。
-3. 執行 `tools\sync_catalog.py` 與 `tests\test_verification.py`（`src/app.js` 投票鈕、`src/store.js`、頁面底色與 `gas/Code.gs` 的 `VALID_THEMES` 均自動動態讀取，無須額外改程式）。
+2. 在 [config/catalog.json](file:///d:/Antigravity%20workspaces/交通美地/config/catalog.json) 的 `themes` 新增鍵（含 `id`、`name`、`desc`、`pageBg`），並於 `species` 中為該主題補齊 4 種稀有度（`common` / `rare` / `epic` / `legendary`）的至少各 1 株植物（可含 `common` 通用池，但須確保每個稀有度抽池非空）。`src/app.js` 投票鈕、`src/store.js`、頁面底色與 `gas/Code.gs` 的 `VALID_THEMES` 均自動動態讀取，無須額外改程式。
 
-### 7.6 美術圖片轉檔與尺寸規範工具（[tools/png_to_webp.py](file:///d:/Antigravity%20workspaces/交通美地/tools/png_to_webp.py)）
+### 7.5 美術圖片轉檔與尺寸規範工具（[tools/png_to_webp.py](file:///d:/Antigravity%20workspaces/交通美地/tools/png_to_webp.py)）
 
-所有放入 `assets_png/` 的新圖或修圖原檔，建議統一使用 `tools/png_to_webp.py`（Python + Pillow `Image.Resampling.LANCZOS`）轉入 `assets/`，工具內建自動縮放規範與輸出後透明背景溢漏檢查（`bg_leak == 0`）：
+所有放入 `assets_png/` 的新圖或修圖原檔，建議統一使用 `tools/png_to_webp.py`（Pillow `LANCZOS`、自動檢查透明背景溢漏 `bg_leak == 0`）轉入 `assets/`：
 
-- **安全保護（`--overwrite`）**：預設為否，未加 `--overwrite` 時輸出至 `tmp/png_to_webp/`（或原檔同目錄），並禁止 `-o` 寫入 `assets/` 或 `assets_png/`；確認覆蓋正式庫時再補 `--overwrite`。
-- **一鍵規範同步（`--sync`）**：自動依 `assets_png/` 子目錄套用對應尺寸、一對多與格式規範（不可與輸入路徑、`-t`、`-w`、`-h`、`-o` 混用）：
-  - `icons/`：`favicon.png` 自動一對三輸出 `favicon.webp`（`192×192` WebP `q=92`）+ `favicon-48.png`（`48×48` PNG）+ `favicon-32.png`（`32×32` PNG）；`apple-touch-icon.png` 維持 `180×180` PNG；`icon-192`/`512`/`leaf-pen` 分別輸出 `192×192` / `512×512` / `128×128` WebP（`q=92`）。
-  - `islands/`：依 `_5x5`～`_9x9` 自動套用 `island5`（`430×420`）～`island9`（`774×660`；`oasis_9x9` 為 `1548×1320` 2x 高解析時保留 2x）WebP `q=90`；`overlays/` 維持原尺寸。
-  - `card/`（上限 `455×575`）、`decor/`（上限 `500×600`）、`plants/`（依階段自動對應 `plant1` `225×210`、`plant2` `255×235`、`plant3` `265×250`、`plant4` `265×265`、`plant5` `240×300`、`plant_perfect` `280×380`，等比縮放 WebP `q=90`）。
-- **自訂參數與未分類圖處理**：支援 `--type`（`-t`）強制指定規範（`--list-types` 查看全表），以及 `-w` / `-h` 指定精準尺寸或 `<`（`<=`）／`>`（`>=`）範圍（含 `<` / `>` 請加引號，如 `-w "<160" -h "<100"`）。若圖片不在既有規範內：`assets/` 無同名檔採原尺寸 WebP `q=90`，有同名檔則以同名檔寬度等比縮放後採 `q=90` 轉檔。
+- **安全保護（`--overwrite`）**：預設不覆蓋正式庫，輸出至 `tmp/png_to_webp/`（且禁止 `-o` 指向 `assets/` 或 `assets_png/`）；確認無誤後再加 `--overwrite`。
+- **一鍵規範同步（`--sync`）**：自動依 `assets_png/` 子目錄套用對應尺寸、格式與 `icons/` 一對多輸出規則（不可與輸入路徑、`-t`/`-w`/`-h`/`-o` 混用；完整尺寸與格式規範請執行 `--list-types` 查詢）。
+- **自訂轉檔與未分類圖**：支援 `-t` 指定規範、`-w` / `-h` 指定精準或範圍尺寸（如 `-w "<160"`）；未分類圖在 `assets/` 無同名檔時採原尺寸 WebP `q=90`，有同名檔則依同名檔寬度等比縮放。
 
 ---
 
@@ -613,8 +519,7 @@ $PY = "C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe"
 
 ### 8.3 雲端驗收測試隔離與時間控制規範
 
-- [tests/test_cloud_verification.py](file:///d:/Antigravity%20workspaces/交通美地/tests/test_cloud_verification.py) 支援 `--stage m1 | l2 | m2 | l3b | m3 | all`（可搭 `--sheet-id` 與 `--gas-url`）。
-- **正式資料安全鎖**：測試帳號／團體／花園固定使用前綴 `u_test_*`、`grp_test_*`、`g_test_*`、`snap_test_*`。凡涉及寫入試算表的階段，腳本會先掃描 `users` / `groups` / `gardens` / `essays`，若偵測到任何非測試資料立即中止拒絕寫入（上線後實彈回歸必須指向獨立測試副本），並在 `try / finally` 徹底清理測試列與測試欄。
+- **正式資料安全鎖**：測試帳號／團體／花園固定使用前綴 `u_test_*`、`grp_test_*`、`g_test_*`、`snap_test_*`（可搭配 `--sheet-id` 與 `--gas-url` 指定獨立測試試算表與 GAS 端點）。凡涉及寫入試算表的階段，[tests/test_cloud_verification.py](file:///d:/Antigravity%20workspaces/交通美地/tests/test_cloud_verification.py) 會先掃描 `users` / `groups` / `gardens` / `essays`，若偵測到任何非測試資料立即中止拒絕寫入（上線後實彈回歸必須指向獨立測試副本），並在 `try / finally` 徹底清理測試列與測試欄。
 - **無後門時間測試**：正式 `gas/Code.gs` **嚴禁**保留接受前端假時間的後門參數；L3 時間敏感案例（斷簽／補寫／換月）皆由測試腳本取得伺服器當下日期後，以 `gsheet_io` 白箱寫入測試帳號歷史日期再呼叫真實 GAS API 驗證。
 
 ### 8.4 GAS Web App 部署與上線發布流程（對齊 [AGENTS.md](file:///d:/Antigravity%20workspaces/交通美地/AGENTS.md)）
@@ -631,12 +536,10 @@ $PY = "C:\Users\wl020\AppData\Local\Python\pythoncore-3.14-64\python.exe"
 
 ## §9 接手必讀地雷清單（Gotchas & Invariants）
 
-1. **GAS 不會隨 Git 自動部署**：修改 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 後必須人工到試算表的 Apps Script 貼上並部署新版 Web App，否則雲端與前端會不同步。
-2. **規則單向同步契約**：[src/engine.js](file:///d:/Antigravity%20workspaces/交通美地/src/engine.js) 為核心業務規則唯一事實來源，修改後必須執行 `tools\sync_catalog.py` 同步至 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs)（`--check` 與 `tests\test_verification.py` 會強制稽核），並以 `tests\test_cloud_verification.py --stage l2` 驗證。
-3. **`ASSET_VER` 必須 7 檔全同步**：切勿只改 `src/app.js` 內的 `ASSET_VER`，否則 ES Module import query 不同會導致瀏覽器載入兩份模組實例或快取錯亂；務必使用 `tools\sync_catalog.py --bump-ver auto`。
-4. **`BgManager` 主題合併與 CSS 注入順序**：宣告式背景依賴 `store.catalog.bgThemes`，必須先執行 `_syncCatalogThemes()` 再呼叫 `injectStyles()`，否則 `.bg-theme-<id>` 與動畫 `@keyframes` 會缺失。
-5. **死亡植物圖素讀取 `Lv1_dead`～`Lv4_dead`**：死亡植物依死亡前等級顯示對應圖片，舊版不分級的 `assets/plants/dead/` 已於整理專案時移除，新增植物僅需準備 14 個階段圖檔。
-6. **無 DOM 環境單測相容性**：幾何純函式集中於 [src/island-stage.js](file:///d:/Antigravity%20workspaces/交通美地/src/island-stage.js)，供 Node 直接匯入測試；新增頂層程式碼至工具／規則／渲染純模組時不可假設 `window`／`document` 一定存在。
-7. **反應托盤量測與 Tailwind CDN 時序**：[src/reaction-tray.js](file:///d:/Antigravity%20workspaces/交通美地/src/reaction-tray.js) 的 `createReactionTray()` 對反應按鈕選項設有顯式 inline 尺寸計算，並於 [index.html](file:///d:/Antigravity%20workspaces/交通美地/index.html) `<head>` 放入關鍵 `.hidden` 防閃爍樣式，避免 Tailwind Play CDN 非同步載入前發生畫面跳動或同步量測讀到 `0`。
-8. **勿觸碰正式試算表與混淆 `tmp/`**：跑雲端整合測試前務必確認目標試算表無真實使用者資料；`tmp/` 僅供保存未上線的原始素材與參考資料，受 `.gitignore` 忽略。
-9. **WebP 線上素材與 `assets_png/` 原檔雙軌維護**：`assets/` 為線上實際讀取之 90% 有損 WebP（無損 Alpha），`assets_png/` 為對應的原始無損 PNG 備份（含高解析原檔）。後續修圖或調整尺寸一律先改 `assets_png/` 對應 PNG 再透過 `tools\png_to_webp.py --sync --overwrite` 依規範重轉覆蓋 `assets/`，切勿對 `.webp` 多次反覆有損重壓。
+1. **GAS 不會隨 Git 自動部署**：改過 [gas/Code.gs](file:///d:/Antigravity%20workspaces/交通美地/gas/Code.gs) 必須人工貼回 Apps Script 並建立新版本部署。
+2. **規則單向同步契約**：[src/engine.js](file:///d:/Antigravity%20workspaces/交通美地/src/engine.js) 為規則 SSOT，修改後須執行 `tools\sync_catalog.py` 同步至 GAS 並跑 `--stage l2` 驗證。
+3. **`ASSET_VER` 必須 7 檔全同步**：務必使用 `tools\sync_catalog.py --bump-ver auto`，切勿只改單檔導致 ES Module 重複載入或快取錯亂。
+4. **`BgManager` 初始化順序**：必須先執行 `_syncCatalogThemes()` 再呼叫 `injectStyles()`，否則宣告式背景樣式與 `@keyframes` 會缺失。
+5. **無 DOM 單測相容性**：編輯 `src/engine.js`、`src/island-stage.js`、`src/intro-screen.js` 純函式模組時不可假設 `window`/`document` 存在。
+6. **勿觸碰正式試算表**：執行雲端寫入測試前務必確認目標表無真實使用者資料，正式上線後須以 `--sheet-id` 指向獨立測試副本。
+7. **素材單向轉檔（`assets_png/` → `assets/`）**：修圖一律改 `assets_png/` 無損原檔再以 `tools\png_to_webp.py --sync --overwrite` 重轉，切勿反覆重壓 `.webp`。
